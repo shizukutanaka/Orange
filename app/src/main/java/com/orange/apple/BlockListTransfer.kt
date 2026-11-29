@@ -58,7 +58,7 @@ internal object BlockListTransfer {
         val blockExact: List<String>,
         val skippedAllow: Int,
         val skippedReports: Int,
-        /** Police/tax numbers found in pasted text and deliberately not blocked. */
+        /** Police/tax numbers found in an import and deliberately not blocked. */
         val skippedProtected: Int = 0,
     )
 
@@ -89,11 +89,13 @@ internal object BlockListTransfer {
         val version = (obj["version"] as? Double)?.toInt()
         if (version != VERSION) throw IllegalArgumentException("unsupported blocklist version")
 
+        val exact = exactList(obj["blockExact"])
         return ImportResult(
             prefixRules = prefixList(obj["prefixes"]),
-            blockExact = exactList(obj["blockExact"]),
+            blockExact = exact.numbers,
             skippedAllow = (obj["allow"] as? List<*>)?.size ?: 0,
             skippedReports = (obj["reports"] as? List<*>)?.size ?: 0,
+            skippedProtected = exact.skippedProtected,
         )
     }
 
@@ -169,8 +171,11 @@ internal object BlockListTransfer {
             PrefixRule(prefix, scope)
         }?.distinct() ?: emptyList()
 
-    private fun exactList(value: Any?): List<String> =
-        (value as? List<*>)?.mapNotNull { item ->
+    private data class ExactList(val numbers: List<String>, val skippedProtected: Int)
+
+    private fun exactList(value: Any?): ExactList {
+        val protectedNumbers = HashSet<String>()
+        val numbers = (value as? List<*>)?.mapNotNull { item ->
             val raw = item as? String ?: return@mapNotNull null
             val cleaned = PhoneNumbers.normalize(raw)
             // Schema v1 defines blockExact as E.164. Anything else (short
@@ -181,6 +186,12 @@ internal object BlockListTransfer {
             if (!cleaned.startsWith("+") || digits.length !in 8..15) return@mapNotNull null
             if (!digits.all { it.isDigit() }) return@mapNotNull null
             if (EmergencyWhitelist.isEmergency(cleaned)) return@mapNotNull null
+            if (CountryPacks.all.any { it.lookupPolice(cleaned) != null || it.lookupTax(cleaned) != null }) {
+                protectedNumbers += cleaned
+                return@mapNotNull null
+            }
             cleaned
         }?.distinct() ?: emptyList()
+        return ExactList(numbers, protectedNumbers.size)
+    }
 }

@@ -120,6 +120,16 @@ class BlockListTransferTest {
         assertTrue(imported.blockExact.isEmpty())
     }
 
+    @Test fun `police and tax numbers in json are kept ringing and counted`() {
+        val imported = BlockListTransfer.importJson(
+            """{"version":1,"blockExact":["+81335814321","+81352533111","+819012345678"]}"""
+        )
+        // The ordinary number is imported; the police and tax-office
+        // numbers stay out of SpamCache so the warn-but-ring lane can ring.
+        assertEquals(listOf("+819012345678"), imported.blockExact)
+        assertEquals(2, imported.skippedProtected)
+    }
+
     @Test fun `duplicate entries collapse`() {
         val imported = BlockListTransfer.importJson(
             """{"version":1,"blockExact":["+819012345678","+819012345678"],""" +
