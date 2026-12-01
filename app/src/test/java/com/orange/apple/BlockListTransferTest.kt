@@ -92,6 +92,41 @@ class BlockListTransferTest {
         }
     }
 
+    @Test fun `deeply nested JSON is rejected as JsonException`() {
+        val deepJson = "{\"a\":" + "[".repeat(100) + "0" + "]".repeat(100) + "}"
+        try {
+            MiniJson.parse(deepJson)
+            fail("expected JsonException")
+        } catch (e: MiniJson.JsonException) {
+            assertEquals("invalid JSON: maximum nesting depth exceeded", e.message)
+        }
+    }
+
+    @Test fun `deeply nested JSON is invalid input to both import paths`() {
+        val deepJson = "{\"a\":" + "[".repeat(100) + "0" + "]".repeat(100) + "}"
+        try {
+            BlockListTransfer.importJson(deepJson)
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("invalid JSON", e.message)
+        }
+        try {
+            BlockListTransfer.importText(deepJson)
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("invalid JSON", e.message)
+        }
+    }
+
+    @Test fun `ordinary schema v1 nesting stays within the depth limit`() {
+        val imported = BlockListTransfer.importJson(
+            """{"version":1,"prefixes":[{"prefix":"0800","scope":"national"}],""" +
+                """"blockExact":["+819012345678"]}"""
+        )
+        assertEquals(listOf(PrefixRule("0800", PrefixRule.SCOPE_NATIONAL)), imported.prefixRules)
+        assertEquals(listOf("+819012345678"), imported.blockExact)
+    }
+
     @Test fun `malformed entries are filtered, not fatal`() {
         val imported = BlockListTransfer.importJson(
             """{"version":1,"allow":["+811",42,null],"blockExact":["+819012345678","09012345678","+811","110"],""" +

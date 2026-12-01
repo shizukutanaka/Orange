@@ -132,6 +132,10 @@ object MiniJson {
     private class Parser(private val text: String) {
         private var pos = 0
 
+        companion object {
+            private const val MAX_DEPTH = 32
+        }
+
         fun atEnd(): Boolean = pos >= text.length
 
         fun skipWhitespace() {
@@ -142,12 +146,20 @@ object MiniJson {
             }
         }
 
-        fun parseValue(): Any? {
+        fun parseValue(): Any? = parseValue(0)
+
+        private fun parseValue(depth: Int): Any? {
             skipWhitespace()
             if (atEnd()) throw JsonException("invalid JSON: unexpected end of input")
             return when (text[pos]) {
-                '{' -> parseObject()
-                '[' -> parseArray()
+                '{' -> {
+                    requireDepth(depth)
+                    parseObject(depth)
+                }
+                '[' -> {
+                    requireDepth(depth)
+                    parseArray(depth)
+                }
                 '"' -> parseString()
                 't' -> parseLiteral("true", true)
                 'f' -> parseLiteral("false", false)
@@ -156,7 +168,11 @@ object MiniJson {
             }
         }
 
-        private fun parseObject(): Map<String, Any?> {
+        private fun requireDepth(depth: Int) {
+            if (depth >= MAX_DEPTH) throw JsonException("invalid JSON: maximum nesting depth exceeded")
+        }
+
+        private fun parseObject(depth: Int): Map<String, Any?> {
             pos++ // '{'
             val map = LinkedHashMap<String, Any?>()
             skipWhitespace()
@@ -171,7 +187,7 @@ object MiniJson {
                 skipWhitespace()
                 if (atEnd() || text[pos] != ':') throw JsonException("invalid JSON: expected ':'")
                 pos++
-                map[key] = parseValue()
+                map[key] = parseValue(depth + 1)
                 skipWhitespace()
                 if (atEnd()) throw JsonException("invalid JSON: unterminated object")
                 when (text[pos]) {
@@ -185,7 +201,7 @@ object MiniJson {
             }
         }
 
-        private fun parseArray(): List<Any?> {
+        private fun parseArray(depth: Int): List<Any?> {
             pos++ // '['
             val list = ArrayList<Any?>()
             skipWhitespace()
@@ -194,7 +210,7 @@ object MiniJson {
                 return list
             }
             while (true) {
-                list.add(parseValue())
+                list.add(parseValue(depth + 1))
                 skipWhitespace()
                 if (atEnd()) throw JsonException("invalid JSON: unterminated array")
                 when (text[pos]) {
