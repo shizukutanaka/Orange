@@ -52,6 +52,11 @@ internal object BlockListTransfer {
 
     const val VERSION = 1
 
+    // Matches SpamCache.MAX_ENTRIES: importing more exact numbers than the
+    // cache can hold would silently evict entries the caller just imported.
+    const val MAX_BLOCK_EXACT = 10_000
+    const val MAX_PREFIXES = 10_000
+
     /** What an import found. Counts make the skips visible, never silent. */
     data class ImportResult(
         val prefixRules: List<PrefixRule>,
@@ -75,8 +80,9 @@ internal object BlockListTransfer {
     }
 
     /**
-     * @throws IllegalArgumentException "invalid JSON" or
-     *         "unsupported blocklist version"
+     * @throws IllegalArgumentException "invalid JSON",
+     *         "unsupported blocklist version", or "too many entries" when
+     *         blockExact or prefixes exceeds its entry cap
      */
     fun importJson(json: String): ImportResult {
         val parsed = try {
@@ -89,9 +95,18 @@ internal object BlockListTransfer {
         val version = (obj["version"] as? Double)?.toInt()
         if (version != VERSION) throw IllegalArgumentException("unsupported blocklist version")
 
-        val exact = exactList(obj["blockExact"])
+        val exactEntries = obj["blockExact"]
+        if (exactEntries is List<*> && exactEntries.size > MAX_BLOCK_EXACT) {
+            throw IllegalArgumentException("too many entries")
+        }
+        val prefixEntries = obj["prefixes"]
+        if (prefixEntries is List<*> && prefixEntries.size > MAX_PREFIXES) {
+            throw IllegalArgumentException("too many entries")
+        }
+
+        val exact = exactList(exactEntries)
         return ImportResult(
-            prefixRules = prefixList(obj["prefixes"]),
+            prefixRules = prefixList(prefixEntries),
             blockExact = exact.numbers,
             skippedAllow = (obj["allow"] as? List<*>)?.size ?: 0,
             skippedReports = (obj["reports"] as? List<*>)?.size ?: 0,
