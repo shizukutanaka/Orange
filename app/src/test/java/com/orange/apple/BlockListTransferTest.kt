@@ -127,6 +127,43 @@ class BlockListTransferTest {
         assertEquals(listOf("+819012345678"), imported.blockExact)
     }
 
+    @Test fun `blockExact over the entry cap is rejected outright`() {
+        try {
+            BlockListTransfer.importJson(jsonWithBlockExact(10_001))
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("too many entries", e.message)
+        }
+    }
+
+    @Test fun `blockExact at the entry cap is accepted`() {
+        val imported = BlockListTransfer.importJson(jsonWithBlockExact(10_000))
+        assertEquals(10_000, imported.blockExact.size)
+    }
+
+    @Test fun `prefixes over the entry cap are rejected outright`() {
+        val entries = StringBuilder()
+        for (i in 0 until 10_001) {
+            if (i > 0) entries.append(',')
+            entries.append("{\"prefix\":\"090\",\"scope\":\"national\"}")
+        }
+        try {
+            BlockListTransfer.importJson("{\"version\":1,\"prefixes\":[$entries]}")
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("too many entries", e.message)
+        }
+    }
+
+    private fun jsonWithBlockExact(count: Int): String {
+        val entries = StringBuilder()
+        for (i in 0 until count) {
+            if (i > 0) entries.append(',')
+            entries.append("\"+81").append(100_000_000 + i).append('"')
+        }
+        return "{\"version\":1,\"blockExact\":[$entries]}"
+    }
+
     @Test fun `malformed entries are filtered, not fatal`() {
         val imported = BlockListTransfer.importJson(
             """{"version":1,"allow":["+811",42,null],"blockExact":["+819012345678","09012345678","+811","110"],""" +
