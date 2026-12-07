@@ -63,6 +63,7 @@ internal object SaltVault {
     private const val KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "orange_salt_key"
     private const val KEY_ENC_SALT = "spam_salt_enc"   // base64(iv|ciphertext)
+    private const val KEY_ENC_SALT_BACKUP = "spam_salt_enc_backup"
     private const val KEY_PLAIN_SALT = "spam_salt"      // legacy/fallback plaintext
     private const val GCM_TAG_BITS = 128
     private const val IV_BYTES = 12
@@ -75,7 +76,12 @@ internal object SaltVault {
      */
     @Synchronized
     fun salt(prefs: SharedPreferences): String {
-        decrypt(prefs)?.let { return it }
+        val primary = decrypt(prefs, KEY_ENC_SALT)
+        val backup = decrypt(prefs, KEY_ENC_SALT_BACKUP)
+        (primary ?: backup)?.let { existing ->
+            if (primary == null || backup == null) encryptAndStore(prefs, existing)
+            return existing
+        }
 
         // Legacy or fallback plaintext salt present. Read it, and if the
         // Keystore is now available, migrate it into encrypted storage
@@ -131,7 +137,9 @@ internal object SaltVault {
         val ct = cipher.doFinal(saltHex.toByteArray(Charsets.UTF_8))
         val packed = iv + ct
         prefs.edit {
-            putString(KEY_ENC_SALT, android.util.Base64.encodeToString(packed, android.util.Base64.NO_WRAP))
+            val encoded = android.util.Base64.encodeToString(packed, android.util.Base64.NO_WRAP)
+            putString(KEY_ENC_SALT, encoded)
+            putString(KEY_ENC_SALT_BACKUP, encoded)
             remove(KEY_PLAIN_SALT)   // remove any legacy plaintext salt
         }
         true
@@ -139,8 +147,8 @@ internal object SaltVault {
         false
     }
 
-    private fun decrypt(prefs: SharedPreferences): String? = try {
-        val packed = prefs.getString(KEY_ENC_SALT, null)?.let {
+    private fun decrypt(prefs: SharedPreferences, keyName: String): String? = try {
+        val packed = prefs.getString(keyName, null)?.let {
             android.util.Base64.decode(it, android.util.Base64.NO_WRAP)
         } ?: return null
         val key = secretKey() ?: return null
