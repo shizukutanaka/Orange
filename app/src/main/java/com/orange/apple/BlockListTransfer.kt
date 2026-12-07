@@ -94,8 +94,8 @@ internal object BlockListTransfer {
         }
         val obj = parsed as? Map<*, *>
             ?: throw IllegalArgumentException("unsupported blocklist version")
-        val version = (obj["version"] as? Double)?.toInt()
-        if (version != VERSION) throw IllegalArgumentException("unsupported blocklist version")
+        val version = obj["version"] as? Double
+        if (version != VERSION.toDouble()) throw IllegalArgumentException("unsupported blocklist version")
 
         val exactEntries = obj["blockExact"]
         if (exactEntries is List<*> && exactEntries.size > MAX_BLOCK_EXACT) {

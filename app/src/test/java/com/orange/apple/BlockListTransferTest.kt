@@ -83,6 +83,15 @@ class BlockListTransferTest {
         }
     }
 
+    @Test fun `fractional version is not accepted as schema v1`() {
+        try {
+            BlockListTransfer.importJson("{\"version\":1.5,\"prefixes\":[]}")
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("unsupported blocklist version", e.message)
+        }
+    }
+
     @Test fun `junk rejected`() {
         try {
             BlockListTransfer.importJson("not json")
