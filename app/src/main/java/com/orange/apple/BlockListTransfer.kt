@@ -52,10 +52,12 @@ internal object BlockListTransfer {
 
     const val VERSION = 1
 
-    // Matches SpamCache.MAX_ENTRIES: importing more exact numbers than the
-    // cache can hold would silently evict entries the caller just imported.
-    const val MAX_BLOCK_EXACT = 10_000
-    const val MAX_PREFIXES = 10_000
+    // ManualBlock and the automatic cache writer store every domestic↔E.164
+    // variant of a number, so one imported exact number can occupy two cache
+    // slots. Half of SpamCache.MAX_ENTRIES is the largest import that cannot
+    // evict entries from itself, no matter how full the cache already was.
+    const val MAX_BLOCK_EXACT = SpamCache.MAX_ENTRIES / 2
+    const val MAX_PREFIXES = PrefixBlockStore.MAX_ENTRIES
 
     /** What an import found. Counts make the skips visible, never silent. */
     data class ImportResult(
@@ -137,19 +139,20 @@ internal object BlockListTransfer {
         if (text.trimStart().startsWith("{")) return importJson(text)
         val numbers = LinkedHashSet<String>()
         val kept = HashSet<String>()
-        for (match in TEXT_NUMBER.findAll(text)) {
+        for (candidate in textNumberCandidates(text)) {
             // A space-separated run can join two neighbours ("2026-11-19
             // 03-1234-5678"); when the whole run is not a number, its
             // space-separated parts are tried on their own.
-            val whole = PhoneNumbers.normalize(match.value)
+            val whole = PhoneNumbers.normalize(candidate)
             val candidates = if (isFullNumber(whole)) listOf(whole)
-            else match.value.split(' ', '\u3000').map(PhoneNumbers::normalize).filter(::isFullNumber)
+            else candidate.split(' ', '\u3000').map(PhoneNumbers::normalize).filter(::isFullNumber)
             for (n in candidates) {
                 if (EmergencyWhitelist.isEmergency(n)) continue
                 if (CountryPacks.all.any { it.lookupPolice(n) != null || it.lookupTax(n) != null }) {
                     kept += n
                 } else {
                     numbers += n
+                    if (numbers.size > MAX_BLOCK_EXACT) throw IllegalArgumentException("too many entries")
                 }
             }
         }
@@ -166,9 +169,46 @@ internal object BlockListTransfer {
     // A digit (or '+'), then digits with at most one separator between
     // any two of them, ending on a digit. Separators: - . space ( ) and
     // the full-width / Japanese dash forms copy-paste delivers.
-    private val TEXT_NUMBER = Regex(
-        "[+\\uFF0B]?[0-9\\uFF10-\\uFF19](?:[-. ()\\u2010-\\u2015\\u2212\\u30FC\\uFF08\\uFF09\\uFF0D\\u3000]?[0-9\\uFF10-\\uFF19])+"
-    )
+    private fun textNumberCandidates(text: String): Sequence<String> = sequence {
+        var i = 0
+        while (i < text.length) {
+            var start = -1
+            var j = i
+            if (isTextPlus(text[j])) {
+                if (j + 1 >= text.length || !isTextDigit(text[j + 1])) {
+                    i++
+                    continue
+                }
+                start = j
+                j++
+            } else if (!isTextDigit(text[j])) {
+                i++
+                continue
+            }
+            if (start < 0) start = j
+            j++ // first digit (after any leading plus)
+            while (j < text.length) {
+                if (isTextDigit(text[j])) {
+                    j++
+                } else if (isTextSeparator(text[j]) && j + 1 < text.length && isTextDigit(text[j + 1])) {
+                    j += 2
+                } else {
+                    break
+                }
+            }
+            yield(text.substring(start, j))
+            i = j
+        }
+    }
+
+    private fun isTextPlus(c: Char): Boolean = c == '+' || c == '\uFF0B'
+
+    private fun isTextDigit(c: Char): Boolean = c in '0'..'9' || c in '\uFF10'..'\uFF19'
+
+    private fun isTextSeparator(c: Char): Boolean =
+        c == '-' || c == '.' || c == ' ' || c == '(' || c == ')' ||
+            c in '\u2010'..'\u2015' || c == '\u2212' || c == '\u30FC' ||
+            c == '\uFF08' || c == '\uFF09' || c == '\uFF0D' || c == '\u3000'
 
     private fun prefixList(value: Any?): List<PrefixRule> =
         (value as? List<*>)?.mapNotNull { item ->

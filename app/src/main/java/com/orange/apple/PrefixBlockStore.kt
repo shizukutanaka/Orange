@@ -23,14 +23,14 @@ import androidx.core.content.edit
 internal object PrefixBlockStore {
 
     private const val KEY = "prefix_rules"
-    private const val MAX = 200
+    const val MAX_ENTRIES = 200
 
     /** Adds [rule] unless already present. Returns false if the store is full. */
     @Synchronized
     fun add(prefs: SharedPreferences, rule: PrefixRule): Boolean {
         val ordered = loadOrdered(prefs).toMutableList()
         if (rule in ordered) return true
-        if (ordered.size >= MAX) return false
+        if (ordered.size >= MAX_ENTRIES) return false
         ordered.add(rule)
         save(prefs, ordered)
         return true
