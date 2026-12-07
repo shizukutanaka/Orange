@@ -129,7 +129,7 @@ class BlockListTransferTest {
 
     @Test fun `blockExact over the entry cap is rejected outright`() {
         try {
-            BlockListTransfer.importJson(jsonWithBlockExact(10_001))
+            BlockListTransfer.importJson(jsonWithBlockExact(BlockListTransfer.MAX_BLOCK_EXACT + 1))
             fail("expected IllegalArgumentException")
         } catch (e: IllegalArgumentException) {
             assertEquals("too many entries", e.message)
@@ -137,22 +137,41 @@ class BlockListTransferTest {
     }
 
     @Test fun `blockExact at the entry cap is accepted`() {
-        val imported = BlockListTransfer.importJson(jsonWithBlockExact(10_000))
-        assertEquals(10_000, imported.blockExact.size)
+        val imported = BlockListTransfer.importJson(jsonWithBlockExact(BlockListTransfer.MAX_BLOCK_EXACT))
+        assertEquals(BlockListTransfer.MAX_BLOCK_EXACT, imported.blockExact.size)
     }
 
     @Test fun `prefixes over the entry cap are rejected outright`() {
-        val entries = StringBuilder()
-        for (i in 0 until 10_001) {
-            if (i > 0) entries.append(',')
-            entries.append("{\"prefix\":\"090\",\"scope\":\"national\"}")
-        }
         try {
-            BlockListTransfer.importJson("{\"version\":1,\"prefixes\":[$entries]}")
+            BlockListTransfer.importJson(jsonWithPrefixes(BlockListTransfer.MAX_PREFIXES + 1))
             fail("expected IllegalArgumentException")
         } catch (e: IllegalArgumentException) {
             assertEquals("too many entries", e.message)
         }
+    }
+
+    @Test fun `imported prefix rules at the cap all fit in an empty store`() {
+        val imported = BlockListTransfer.importJson(jsonWithPrefixes(BlockListTransfer.MAX_PREFIXES))
+        val prefs = FakePrefs()
+        var added = 0
+        for (rule in imported.prefixRules) {
+            if (PrefixBlockStore.add(prefs, rule)) added++
+        }
+        assertEquals(imported.prefixRules.size, added)
+    }
+
+    private fun jsonWithPrefixes(count: Int): String {
+        val entries = StringBuilder()
+        for (i in 0 until count) {
+            if (i > 0) entries.append(',')
+            entries.append("{\"prefix\":\"0").append("%05d".format(i)).append("\",\"scope\":\"national\"}")
+        }
+        return "{\"version\":1,\"prefixes\":[$entries]}"
+    }
+
+    @Test fun `exact import cap leaves room for both stored number variants`() {
+        val slotsPerImportedNumber = phoneVariants("+819012345678", "81").size
+        assertTrue(BlockListTransfer.MAX_BLOCK_EXACT * slotsPerImportedNumber <= SpamCache.MAX_ENTRIES)
     }
 
     private fun jsonWithBlockExact(count: Int): String {
@@ -217,11 +236,11 @@ class BlockListTransferTest {
         val message = """
             母が今朝 03-1234-5678 から「還付金がある」と電話を受けました。
             ほかに 090（1111）2222、０８０－３３３３－４４４４、+81 70 5555 6666、
-            0120.123.456 にも注意。日付 2026-11-19、〒540-8540、123,456円 は番号ではない。
+            ＋８１ ８０ １２３４ ５６７８、0120.123.456 にも注意。日付 2026-11-19、〒540-8540、123,456円 は番号ではない。
         """.trimIndent()
         val imported = BlockListTransfer.importText(message)
         assertEquals(
-            listOf("0312345678", "09011112222", "08033334444", "+817055556666", "0120123456"),
+            listOf("0312345678", "09011112222", "08033334444", "+817055556666", "+818012345678", "0120123456"),
             imported.blockExact,
         )
         assertTrue(imported.prefixRules.isEmpty())
@@ -249,6 +268,20 @@ class BlockListTransferTest {
             fail("expected IllegalArgumentException")
         } catch (e: IllegalArgumentException) {
             assertEquals("no phone numbers", e.message)
+        }
+    }
+
+    @Test fun `plain text numbers over the exact cap are rejected outright`() {
+        val text = buildString {
+            for (i in 0..BlockListTransfer.MAX_BLOCK_EXACT) {
+                append("090").append("%08d".format(i)).append(' ')
+            }
+        }
+        try {
+            BlockListTransfer.importText(text)
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("too many entries", e.message)
         }
     }
 
