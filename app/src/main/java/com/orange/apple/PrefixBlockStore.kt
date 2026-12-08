@@ -62,9 +62,11 @@ internal object PrefixBlockStore {
                 else -> return@mapNotNull null
             }
             val digits = token.substring(1)
-            if (!digits.all { it.isDigit() }) return@mapNotNull null
+            if (digits.length !in 3..15 || digits.any { it !in '0'..'9' }) return@mapNotNull null
+            if (scope == PrefixRule.SCOPE_NATIONAL && !digits.startsWith("0")) return@mapNotNull null
+            if (scope == PrefixRule.SCOPE_E164 && digits.startsWith("0")) return@mapNotNull null
             PrefixRule(digits, scope)
-        }
+        }.distinct()
     }
 
     private fun save(prefs: SharedPreferences, ordered: List<PrefixRule>) {
