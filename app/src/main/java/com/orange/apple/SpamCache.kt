@@ -113,6 +113,7 @@ internal object SpamCache {
     ): Boolean {
         if (number.isEmpty()) return false
         pruneExpired(prefs, nowMs)
+        pruneOverflow(prefs, nowMs)
         return hash(prefs, number) in snapshot(prefs)
     }
 
@@ -150,18 +151,22 @@ internal object SpamCache {
     ): Boolean {
         if (number.isEmpty()) return false
         val h = hash(prefs, number)
-        val current = prefs.getStringSet(KEY_SET, emptySet()).orEmpty().toMutableSet()
-        if (h in current) return false
-
+        // The order list is the eviction record and the set is its index;
+        // the two are written together by every mutation, so the set is
+        // derived from the (capped, cross-referenced) order rather than
+        // patched incrementally. A hash that is in the set but not in the
+        // order — partial-write corruption — could otherwise never be
+        // evicted and would hold the cache above MAX_ENTRIES forever.
         val order = orderList(prefs, nowMs)
+        if (order.any { hashOf(it) == h }) return false
+
         order.addLast(if (expiring) "$h$EXPIRY_SEP${nowMs + ttlMs}" else h)
-        current.add(h)
 
         while (order.size > MAX_ENTRIES) {
-            val oldest = order.removeFirst()
-            current.remove(oldest.substringBefore(EXPIRY_SEP))
+            order.removeFirst()
         }
 
+        val current = order.mapTo(mutableSetOf()) { hashOf(it) }
         prefs.edit {
             putStringSet(KEY_SET, current)
             putString(KEY_ORDER, order.joinToString(" "))
@@ -220,11 +225,14 @@ internal object SpamCache {
         if (raw.isEmpty()) return ArrayDeque()
         // Cross-reference with KEY_SET to drop any stale hashes that survived a partial
         // write (e.g., process kill between putStringSet and putString on an older OS).
+        // Re-apply MAX_ENTRIES here too: the stored order is insertion order
+        // (oldest first), so takeLast() keeps the newest entries — the same
+        // FIFO eviction add() applies on the write path.
         val known = prefs.getStringSet(KEY_SET, emptySet()).orEmpty()
         return ArrayDeque(
             raw.split(' ').filter {
                 it.isNotBlank() && hashOf(it) in known && !isExpired(it, nowMs)
-            }
+            }.takeLast(MAX_ENTRIES)
         )
     }
 
@@ -246,6 +254,37 @@ internal object SpamCache {
         prefs.edit {
             putStringSet(KEY_SET, liveHashes)
             putString(KEY_ORDER, live.joinToString(" "))
+        }
+    }
+
+    /**
+     * Re-apply the MAX_ENTRIES bound on the read path, mirroring
+     * [pruneExpired]: the write path caps the cache, but legacy or
+     * corrupted prefs can hold more than the cap, and contains() would
+     * keep matching the excess until some write happened to evict it.
+     * Worse, a hash present in KEY_SET but missing from KEY_ORDER
+     * (partial-write corruption) is outside the eviction record, so no
+     * write would ever remove it and the set stayed above the cap
+     * permanently. When the stored state is oversized or the two keys
+     * disagree in count, rewrite both from the capped order list.
+     * Read-only in the common (consistent, within-cap) case.
+     */
+    @Synchronized
+    private fun pruneOverflow(prefs: SharedPreferences, nowMs: Long) {
+        val raw = prefs.getString(KEY_ORDER, "") ?: ""
+        val current = prefs.getStringSet(KEY_SET, emptySet()).orEmpty()
+        val tokenCount = if (raw.isEmpty()) 0 else raw.split(' ').count { it.isNotBlank() }
+        if (current.size <= MAX_ENTRIES && tokenCount <= MAX_ENTRIES &&
+            current.size == tokenCount
+        ) {
+            return // consistent and within the bound: nothing to repair
+        }
+        val order = orderList(prefs, nowMs)
+        val liveHashes = order.mapTo(mutableSetOf()) { hashOf(it) }
+        if (current == liveHashes && tokenCount == order.size) return
+        prefs.edit {
+            putStringSet(KEY_SET, liveHashes)
+            putString(KEY_ORDER, order.joinToString(" "))
         }
     }
 }

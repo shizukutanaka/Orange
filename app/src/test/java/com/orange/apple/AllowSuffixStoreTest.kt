@@ -145,4 +145,39 @@ class AllowSuffixStoreTest {
         AllowSuffixStore.revoke(prefs, "****1111")
         assertEquals(listOf("2222"), AllowSuffixStore.listAllowed(prefs))
     }
+
+    @Test
+    fun `load re-applies MAX to oversized raw prefs keeping newest`() {
+        // Legacy/corrupted prefs holding 101 valid suffixes (MAX is 100):
+        // load must re-apply the bound the same way allow() does — newest
+        // kept, oldest evicted — instead of returning all 101.
+        val suffixes = (0..100).map { "%04d".format(it) }
+        prefs.edit().putString("allow_suffix", suffixes.joinToString(" ")).apply()
+        assertEquals(100, AllowSuffixStore.listAllowed(prefs).size)
+        assertFalse("oldest must be evicted on load", AllowSuffixStore.isAllowed(prefs, "09010000"))
+        assertTrue("newest must survive load", AllowSuffixStore.isAllowed(prefs, "09010100"))
+    }
+
+    @Test
+    fun `load at exactly MAX keeps every entry`() {
+        val suffixes = (0 until 100).map { "%04d".format(it) }
+        prefs.edit().putString("allow_suffix", suffixes.joinToString(" ")).apply()
+        assertEquals(100, AllowSuffixStore.listAllowed(prefs).size)
+        assertTrue(AllowSuffixStore.isAllowed(prefs, "09010000"))
+        assertTrue(AllowSuffixStore.isAllowed(prefs, "09010099"))
+    }
+
+    @Test
+    fun `revoke round trip persists the load-capped list`() {
+        // load() itself does not write back, but every mutation round-trips
+        // through it: revoking one entry from oversized raw prefs must
+        // persist the capped list (99), not the original 101.
+        val suffixes = (0..100).map { "%04d".format(it) }
+        prefs.edit().putString("allow_suffix", suffixes.joinToString(" ")).apply()
+        AllowSuffixStore.revoke(prefs, "****0100")
+        val raw = prefs.getString("allow_suffix", "") ?: ""
+        assertEquals(99, raw.split(' ').filter { it.isNotBlank() }.size)
+        assertFalse(AllowSuffixStore.isAllowed(prefs, "09010000"))
+        assertTrue(AllowSuffixStore.isAllowed(prefs, "09010099"))
+    }
 }
