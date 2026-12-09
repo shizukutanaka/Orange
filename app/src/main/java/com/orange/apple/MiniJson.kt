@@ -187,6 +187,13 @@ object MiniJson {
                 skipWhitespace()
                 if (atEnd() || text[pos] != ':') throw JsonException("invalid JSON: expected ':'")
                 pos++
+                // Duplicate keys are ambiguous: readers disagree on whether
+                // the first or last value wins, so a document like
+                // {"version":2,"version":1} passes a version check under
+                // one reader and fails it under another. Reject the key
+                // outright instead of silently overwriting (the previous
+                // behaviour) — no legitimate producer emits duplicates.
+                if (map.containsKey(key)) throw JsonException("invalid JSON: duplicate key \"$key\"")
                 map[key] = parseValue(depth + 1)
                 skipWhitespace()
                 if (atEnd()) throw JsonException("invalid JSON: unterminated object")

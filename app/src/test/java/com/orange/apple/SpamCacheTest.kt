@@ -199,4 +199,50 @@ class SpamCacheTest {
         p.edit().putStringSet("spam", mutableSetOf(h)).putString("spam_order", h).apply()
         assertTrue(SpamCache.contains(p, "+819012345678", t0 + SpamCache.DEFAULT_TTL_MS * 10))
     }
+
+    // --- Load-side bound re-application --------------------------------------
+    // The write path caps the cache at MAX_ENTRIES, but raw prefs written by
+    // anything else (legacy build, partial write, corruption) are read back
+    // through contains()/snapshot(), so the bound must hold there too.
+
+    @Test fun oversized_raw_store_is_pruned_to_max_on_read_keeping_newest() {
+        val p = FakePrefs()
+        val n = SpamCache.MAX_ENTRIES + 5
+        val hashes = (0 until n).map { SpamCache.hash(p, "+$it") }
+        p.edit().putStringSet("spam", hashes.toMutableSet())
+            .putString("spam_order", hashes.joinToString(" ")).apply()
+        assertEquals(n, SpamCache.snapshot(p).size) // raw state really is oversized
+        // A read (the screening path) re-applies the bound, newest kept.
+        assertTrue(SpamCache.contains(p, "+${n - 1}"))
+        assertEquals(SpamCache.MAX_ENTRIES, SpamCache.snapshot(p).size)
+        assertFalse(SpamCache.contains(p, "+0"))
+        assertTrue(SpamCache.contains(p, "+${n - 1}"))
+    }
+
+    @Test fun hash_in_set_but_missing_from_order_is_dropped_on_read() {
+        // Partial-write corruption: the hash is in the membership set but not
+        // in the eviction order, so no write path could ever evict it and the
+        // cache would stay at/above the cap forever. A read must repair it.
+        val p = FakePrefs()
+        val n = SpamCache.MAX_ENTRIES
+        val hashes = (0 until n).map { SpamCache.hash(p, "+$it") }
+        p.edit().putStringSet("spam", hashes.toMutableSet())
+            .putString("spam_order", hashes.drop(1).joinToString(" ")).apply()
+        assertEquals(n, SpamCache.snapshot(p).size) // orphan present in raw state
+        assertTrue(SpamCache.contains(p, "+1")) // any read triggers the repair
+        assertEquals(n - 1, SpamCache.snapshot(p).size)
+        assertFalse(SpamCache.contains(p, "+0"))
+    }
+
+    @Test fun add_does_not_leave_cache_above_max_when_an_orphan_is_present() {
+        val p = FakePrefs()
+        val n = SpamCache.MAX_ENTRIES
+        val hashes = (0 until n).map { SpamCache.hash(p, "+$it") }
+        p.edit().putStringSet("spam", hashes.toMutableSet())
+            .putString("spam_order", hashes.drop(1).joinToString(" ")).apply()
+        repeat(5) { SpamCache.add(p, "+new$it") }
+        assertEquals(SpamCache.MAX_ENTRIES, SpamCache.snapshot(p).size)
+        assertFalse(SpamCache.contains(p, "+0"))
+        assertTrue(SpamCache.contains(p, "+new4"))
+    }
 }

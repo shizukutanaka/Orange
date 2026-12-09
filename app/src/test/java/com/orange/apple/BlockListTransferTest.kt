@@ -92,6 +92,41 @@ class BlockListTransferTest {
         }
     }
 
+    @Test fun `duplicate version key is rejected, not silently overwritten`() {
+        // MiniJson used to keep the LAST value for a repeated key, so this
+        // document imported as version 1 while a first-wins reader sees
+        // version 2 — the same text flipped verdicts with key order
+        // ({"version":1,"version":2} was rejected). Ambiguous input is
+        // rejected outright, like every other malformed document.
+        try {
+            BlockListTransfer.importJson("{\"version\":2,\"version\":1}")
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("invalid JSON", e.message)
+        }
+    }
+
+    @Test fun `duplicate key with identical values is still rejected`() {
+        try {
+            MiniJson.parse("{\"version\":1,\"version\":1}")
+            fail("expected JsonException")
+        } catch (e: MiniJson.JsonException) {
+            assertEquals("invalid JSON: duplicate key \"version\"", e.message)
+        }
+    }
+
+    @Test fun `duplicate key inside a prefix object is rejected`() {
+        // Last-wins used to import prefix 0900 and silently drop 0800.
+        try {
+            BlockListTransfer.importJson(
+                "{\"version\":1,\"prefixes\":[{\"prefix\":\"0800\",\"prefix\":\"0900\",\"scope\":\"national\"}]}"
+            )
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("invalid JSON", e.message)
+        }
+    }
+
     @Test fun `junk rejected`() {
         try {
             BlockListTransfer.importJson("not json")

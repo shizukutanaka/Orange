@@ -71,7 +71,15 @@ internal object AllowSuffixStore {
     private fun loadOrdered(prefs: SharedPreferences): List<String> {
         val raw = prefs.getString(KEY, "") ?: ""
         return if (raw.isBlank()) emptyList()
+        // Re-apply the bound on read, not just on write: legacy or corrupted
+        // prefs can hold more valid suffixes than allow() would ever save.
+        // Stored order is insertion order (newest last), so takeLast() keeps
+        // the newest entries and evicts the oldest — the same eviction
+        // allow() applies. loadOrdered does not write back, but every
+        // mutation (allow/revoke) round-trips through it, so the capped
+        // view is what the next save persists.
         else raw.split(' ').filter { it.length == SUFFIX_DIGITS && it.all { c -> c.isDigit() } }
+            .takeLast(MAX)
     }
 
     private fun save(prefs: SharedPreferences, ordered: List<String>) {
