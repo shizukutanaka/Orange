@@ -184,11 +184,20 @@ internal object SpamCache {
     ): Boolean {
         if (number.isEmpty()) return false
         val h = hash(prefs, number)
-        val current = prefs.getStringSet(KEY_SET, emptySet()).orEmpty().toMutableSet()
-        if (!current.remove(h)) return false
+        // Presence is judged on the raw set, as before: an orphaned hash
+        // (in the set but outside the eviction order) still counts as
+        // present, and removing it must purge it.
+        if (h !in snapshot(prefs)) return false
         val order = orderList(prefs, nowMs)
         // Match on the hash portion: the token may carry an expiry suffix.
         order.removeAll { hashOf(it) == h }
+        // Like add(), the set written back is derived from the order, not
+        // patched incrementally. Patching the raw set preserved every other
+        // hash the order no longer carries — orphans from partial writes,
+        // expired entries, over-cap excess — leaving the two keys in
+        // disagreement (and the set above MAX_ENTRIES) until some later
+        // read happened to repair them.
+        val current = order.mapTo(mutableSetOf()) { hashOf(it) }
         prefs.edit {
             putStringSet(KEY_SET, current)
             putString(KEY_ORDER, order.joinToString(" "))
