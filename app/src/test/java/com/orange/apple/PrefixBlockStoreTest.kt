@@ -123,4 +123,55 @@ class PrefixBlockStoreTest {
         val raw = prefs.getString("prefix_rules", "") ?: ""
         assertEquals(200, raw.split(' ').size)
     }
+
+    @Test fun `loadOrdered keeps a well over cap store in order for engine and display`() {
+        // 250 valid stored rules — well over the cap, as legacy data from a
+        // build without the gate could hold. loadOrdered is the single read
+        // path behind both consumers, and neither may see a trimmed list:
+        // the engine consults every rule and Settings displays every rule.
+        val tokens = (0 until 250).joinToString(" ") { "n" + "0%03d".format(it) }
+        prefs.edit().putString("prefix_rules", tokens).apply()
+
+        val engine = PrefixBlockStore.listForEngine(prefs)
+        assertEquals(250, engine.size)
+        assertEquals(PrefixRule("0000", PrefixRule.SCOPE_NATIONAL), engine.first())
+        assertEquals(PrefixRule("0249", PrefixRule.SCOPE_NATIONAL), engine.last())
+        val display = PrefixBlockStore.list(prefs)
+        assertEquals(250, display.size)
+        assertEquals(engine.asReversed(), display)
+    }
+
+    @Test fun `oversized store survives a remove and save round trip verbatim`() {
+        // The no-drop property must hold across load -> save, not just
+        // within one load: removing one rule from an over-cap store
+        // persists every other rule, in the original order, with nothing
+        // trimmed to the cap on the way out.
+        val tokens = (0 until 250).joinToString(" ") { "n" + "0%03d".format(it) }
+        prefs.edit().putString("prefix_rules", tokens).apply()
+
+        PrefixBlockStore.remove(prefs, PrefixRule("0100", PrefixRule.SCOPE_NATIONAL))
+
+        val expected = (0 until 250).filter { it != 100 }
+            .joinToString(" ") { "n" + "0%03d".format(it) }
+        assertEquals(expected, prefs.getString("prefix_rules", "") ?: "")
+        assertEquals(249, PrefixBlockStore.listForEngine(prefs).size)
+    }
+
+    @Test fun `refused add on an oversized store leaves the stored value untouched`() {
+        // A refused add must not "helpfully" rewrite the store under the
+        // cap: the stored value stays byte-identical until the user
+        // removes rules. Re-adding a stored rule is idempotent and also
+        // writes nothing.
+        val tokens = (0 until 250).joinToString(" ") { "n" + "0%03d".format(it) }
+        prefs.edit().putString("prefix_rules", tokens).apply()
+
+        assertFalse(
+            PrefixBlockStore.add(prefs, PrefixRule("0999", PrefixRule.SCOPE_NATIONAL))
+        )
+        assertEquals(tokens, prefs.getString("prefix_rules", "") ?: "")
+        assertTrue(
+            PrefixBlockStore.add(prefs, PrefixRule("0007", PrefixRule.SCOPE_NATIONAL))
+        )
+        assertEquals(tokens, prefs.getString("prefix_rules", "") ?: "")
+    }
 }

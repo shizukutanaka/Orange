@@ -25,7 +25,10 @@ import androidx.core.content.edit
  * hand edit) keeps every rule in force and on display instead of the
  * tail being dropped silently; the cap is a gate at write time — add()
  * here and the entry cap in BlockListTransfer — and removals walk the
- * store back under it, persisted on the next save.
+ * store back under it, persisted on the next save. The no-drop property
+ * holds across the load -> save round trip too: a save after such a
+ * load writes back every rule that survived parsing, in order, and a
+ * refused add leaves the stored value byte-identical.
  */
 internal object PrefixBlockStore {
 

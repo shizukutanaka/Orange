@@ -194,6 +194,26 @@ class BlockListTransferTest {
         }
     }
 
+    @Test fun `export of an over cap rule list carries every rule and re-import rejects it loudly`() {
+        // An over-cap store (legacy data — the write gate cannot produce
+        // one) exports in full: exportJson takes the engine's list as-is,
+        // so no rule is dropped on the way out either. Re-importing that
+        // export hits the entry cap and fails with an explicit error the
+        // user sees, never a silent partial import.
+        val rules = (0 until 250).map {
+            PrefixRule("0%03d".format(it), PrefixRule.SCOPE_NATIONAL)
+        }
+        val json = BlockListTransfer.exportJson(rules)
+        val parsed = MiniJson.parse(json) as Map<*, *>
+        assertEquals(250, (parsed["prefixes"] as List<*>).size)
+        try {
+            BlockListTransfer.importJson(json)
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("too many entries", e.message)
+        }
+    }
+
     @Test fun `imported prefix rules at the cap all fit in an empty store`() {
         val imported = BlockListTransfer.importJson(jsonWithPrefixes(BlockListTransfer.MAX_PREFIXES))
         val prefs = FakePrefs()
