@@ -77,4 +77,50 @@ class PrefixBlockStoreTest {
         assertFalse(PrefixBlockStore.add(prefs, PrefixRule("0999", PrefixRule.SCOPE_NATIONAL)))
         assertEquals(200, PrefixBlockStore.listForEngine(prefs).size)
     }
+
+    @Test fun `load keeps oversized stored rules instead of dropping any`() {
+        // 201 valid stored rules — one over the cap. Unlike the eviction
+        // stores, load must not trim this down: dropping a stored block
+        // rule silently un-blocks a range the user believes is blocked.
+        // Every rule stays in force for the engine and on display.
+        val tokens = (0..200).joinToString(" ") { "n" + "0%03d".format(it) }
+        prefs.edit().putString("prefix_rules", tokens).apply()
+
+        assertEquals(201, PrefixBlockStore.listForEngine(prefs).size)
+        assertEquals(201, PrefixBlockStore.list(prefs).size)
+        assertEquals(
+            PrefixRule("0000", PrefixRule.SCOPE_NATIONAL),
+            PrefixBlockStore.listForEngine(prefs).first()
+        )
+        assertEquals(
+            PrefixRule("0200", PrefixRule.SCOPE_NATIONAL),
+            PrefixBlockStore.listForEngine(prefs).last()
+        )
+    }
+
+    @Test fun `oversized store refuses new rules until removals bring it under the cap`() {
+        val tokens = (0..200).joinToString(" ") { "n" + "0%03d".format(it) }
+        prefs.edit().putString("prefix_rules", tokens).apply()
+        val newRule = PrefixRule("0999", PrefixRule.SCOPE_NATIONAL)
+
+        // The cap is a gate, not an eviction: new rules are refused while
+        // the store is at or over the cap, and re-adding a stored rule is
+        // still an idempotent success.
+        assertFalse(PrefixBlockStore.add(prefs, newRule))
+        assertTrue(
+            PrefixBlockStore.add(prefs, PrefixRule("0000", PrefixRule.SCOPE_NATIONAL))
+        )
+
+        // Removals walk the store back: at exactly the cap a new rule is
+        // still refused, one more removal re-opens the gate, and the save
+        // persists the converged size.
+        PrefixBlockStore.remove(prefs, PrefixRule("0000", PrefixRule.SCOPE_NATIONAL))
+        assertEquals(200, PrefixBlockStore.listForEngine(prefs).size)
+        assertFalse(PrefixBlockStore.add(prefs, newRule))
+        PrefixBlockStore.remove(prefs, PrefixRule("0001", PrefixRule.SCOPE_NATIONAL))
+        assertTrue(PrefixBlockStore.add(prefs, newRule))
+        assertEquals(200, PrefixBlockStore.listForEngine(prefs).size)
+        val raw = prefs.getString("prefix_rules", "") ?: ""
+        assertEquals(200, raw.split(' ').size)
+    }
 }

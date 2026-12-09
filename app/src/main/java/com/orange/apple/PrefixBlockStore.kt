@@ -19,6 +19,13 @@ import androidx.core.content.edit
  * an evicted suffix-allow costs a re-tap, but an evicted block rule
  * silently un-blocks a whole range the user believes is blocked.
  * At the cap, add() returns false and Settings says so.
+ *
+ * For the same reason, loadOrdered does not re-apply the cap to stored
+ * prefs either. An over-cap stored value (legacy data, corruption, a
+ * hand edit) keeps every rule in force and on display instead of the
+ * tail being dropped silently; the cap is a gate at write time — add()
+ * here and the entry cap in BlockListTransfer — and removals walk the
+ * store back under it, persisted on the next save.
  */
 internal object PrefixBlockStore {
 
