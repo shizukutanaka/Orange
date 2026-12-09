@@ -245,4 +245,49 @@ class SpamCacheTest {
         assertFalse(SpamCache.contains(p, "+0"))
         assertTrue(SpamCache.contains(p, "+new4"))
     }
+
+    // --- remove() must leave the two keys consistent, like add() does -------
+    // add() derives the written set from the order list. remove() used to
+    // patch the raw set instead, so a remove preserved every hash the order
+    // no longer carried — orphans, expired entries, over-cap excess — and
+    // the two keys stayed in disagreement until a later read repaired them.
+
+    @Test fun remove_purges_orphan_hashes_from_the_written_set() {
+        // Partial-write corruption: hashes[0] is in the set but not in the
+        // order. It is not the number being removed, but a mutation must not
+        // preserve it — the written set is exactly the order's hashes.
+        val p = FakePrefs()
+        val hashes = (0..2).map { SpamCache.hash(p, "+$it") }
+        p.edit().putStringSet("spam", hashes.toMutableSet())
+            .putString("spam_order", hashes.drop(1).joinToString(" ")).apply()
+        assertTrue(SpamCache.remove(p, "+1"))
+        assertEquals(setOf(hashes[2]), SpamCache.snapshot(p))
+        assertFalse(SpamCache.contains(p, "+0"))
+    }
+
+    @Test fun remove_does_not_preserve_expired_hashes_in_the_set() {
+        val p = FakePrefs()
+        SpamCache.add(p, "+81expiring", expiring = true, nowMs = t0)
+        SpamCache.add(p, "+81permanent", expiring = false, nowMs = t0)
+        val after = t0 + SpamCache.DEFAULT_TTL_MS + 1
+        assertTrue(SpamCache.remove(p, "+81permanent", after))
+        // The expired entry's token is gone from the order; its hash must
+        // not linger in the set either.
+        assertEquals(0, SpamCache.snapshot(p).size)
+    }
+
+    @Test fun remove_reapplies_the_cap_to_the_written_set() {
+        val p = FakePrefs()
+        val n = SpamCache.MAX_ENTRIES + 5
+        val hashes = (0 until n).map { SpamCache.hash(p, "+$it") }
+        p.edit().putStringSet("spam", hashes.toMutableSet())
+            .putString("spam_order", hashes.joinToString(" ")).apply()
+        assertTrue(SpamCache.remove(p, "+0"))
+        assertEquals(SpamCache.MAX_ENTRIES, SpamCache.snapshot(p).size)
+        // Set and order agree: every stored hash is in the eviction order.
+        val orderHashes = (p.getString("spam_order", "") ?: "")
+            .split(' ').filter { it.isNotBlank() }
+            .map { it.substringBefore('|') }.toSet()
+        assertEquals(orderHashes, SpamCache.snapshot(p))
+    }
 }
