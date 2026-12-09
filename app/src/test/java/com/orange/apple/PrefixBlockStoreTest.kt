@@ -34,12 +34,26 @@ class PrefixBlockStoreTest {
         assertEquals(listOf(national), PrefixBlockStore.listForEngine(prefs))
     }
 
-    @Test fun `same digits different scope are distinct rules`() {
+    @Test fun `different scope rules are distinct rules`() {
+        // A canonical cross-scope pair cannot carry the same digits: national
+        // must start with 0 and e164 must not. Scope distinctness is therefore
+        // exercised with two canonical rules.
         val asNational = PrefixRule("0800", PrefixRule.SCOPE_NATIONAL)
-        val asE164 = PrefixRule("0800", PrefixRule.SCOPE_E164)
+        val asE164 = PrefixRule("8190", PrefixRule.SCOPE_E164)
         PrefixBlockStore.add(prefs, asNational)
         PrefixBlockStore.add(prefs, asE164)
         assertEquals(2, PrefixBlockStore.listForEngine(prefs).size)
+    }
+
+    @Test fun `load drops non-canonical tokens and collapses duplicates`() {
+        // Write the storage representation directly: corrupted or legacy prefs
+        // must not revive rules that can never match an engine number.
+        prefs.edit().putString(
+            "prefix_rules",
+            "n1234 e0123 n0800123456789012 n0800 n0800 e8190"
+        ).apply()
+
+        assertEquals(listOf(national, e164), PrefixBlockStore.listForEngine(prefs))
     }
 
     @Test fun `remove deletes only the named rule`() {
