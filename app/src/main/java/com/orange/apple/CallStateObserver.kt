@@ -135,18 +135,9 @@ class CallStateObserver : BroadcastReceiver() {
         // (110, 119, etc.) as outbound-known. A user who dials 110 to verify a suspicious call
         // must still see the impersonation warning if someone later spoofs that number.
         if (EmergencyWhitelist.isEmergency(number)) return
-        val hash = SpamCache.hash(prefs, number)
-        val set = prefs.getStringSet(SilentBlockerService.KEY_OUTBOUND, emptySet())
-            .orEmpty().toMutableSet()
-        if (set.add(hash)) {
-            // Bound at MAX_OUTBOUND_ENTRIES (same cap as SilentBlockerService.addToOutbound)
-            if (set.size > SilentBlockerService.MAX_OUTBOUND_ENTRIES) {
-                val iter = set.iterator()
-                val excess = set.size - SilentBlockerService.MAX_OUTBOUND_ENTRIES
-                repeat(excess) { iter.next(); iter.remove() }
-            }
-            prefs.edit { putStringSet(SilentBlockerService.KEY_OUTBOUND, set) }
-        }
+        // The bounded write itself lives in OutboundKnown, shared with
+        // SilentBlockerService and RestoreReceiver.
+        OutboundKnown.add(prefs, number)
     }
 
     private fun normalize(raw: String): String = PhoneNumbers.normalize(raw)

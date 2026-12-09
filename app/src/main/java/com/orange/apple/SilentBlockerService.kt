@@ -334,16 +334,10 @@ class SilentBlockerService : CallScreeningService() {
     }
 
     private fun addToOutbound(p: SharedPreferences, number: String) {
-        if (number.isEmpty()) return
-        val hash = SpamCache.hash(p, number)
-        val set = p.getStringSet(KEY_OUTBOUND, emptySet()).orEmpty().toMutableSet()
-        if (set.add(hash)) {
-            if (set.size > MAX_OUTBOUND_ENTRIES) {
-                val iter = set.iterator()
-                repeat(set.size - MAX_OUTBOUND_ENTRIES) { iter.next(); iter.remove() }
-            }
-            p.edit { putStringSet(KEY_OUTBOUND, set) }
-        }
+        // The bounded write lives in OutboundKnown, shared with
+        // CallStateObserver and RestoreReceiver so the cap cannot
+        // drift between writers.
+        OutboundKnown.add(p, number)
     }
 
     /**
