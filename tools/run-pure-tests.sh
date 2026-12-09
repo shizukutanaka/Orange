@@ -22,7 +22,7 @@
 # Runs the tests whose transitive dependencies are either Android-free OR touch
 # only android.content.SharedPreferences (+ androidx.core.content.edit,
 # android.util.Base64, android.security.keystore.* for SaltVault), plus anything
-# reachable through a CONSTANTS-ONLY stub. That is 30 of the repo's 39 test
+# reachable through a CONSTANTS-ONLY stub. That is 31 of the repo's 40 test
 # files: the whole decision engine (CallDecisionTest's 111 cases,
 # EngineInvariantTest, DecisionPriorityTest, PhoneVariantsTest), the
 # numbering-plan and directory logic, and the SharedPreferences-backed stores.
@@ -188,6 +188,7 @@ package com.orange.apple
 internal object SilentBlockerService {
     const val PREFS = "orange_apple"; const val KEY_OUTBOUND = "outbound"
     const val KEY_SPAM = "spam"; const val KEY_COUNT = "count"
+    const val MAX_OUTBOUND_ENTRIES = 1_000
 }
 // Same treatment for RoleMonitor: the real object pulls in RoleManager,
 // AppWidgetManager, BroadcastReceiver and ComponentName, but RoleMonitorTest
@@ -204,7 +205,7 @@ MAIN_SRCS=(
   "$SRC/CountryPack.kt" "$SRC/JpCountryPack.kt" "$SRC/NanpSpoofDetector.kt" "$SRC/UsCountryPack.kt"
   "$SRC/PoliceStationDirectory.kt" "$SRC/TaxAgencyDirectory.kt" "$SRC/ProtectionDataVersion.kt"
   "$SRC/SpamCache.kt" "$SRC/SaltVault.kt" "$SRC/OutboundGuard.kt" "$SRC/WangiriTracker.kt"
-  "$SRC/RepeatCallerTracker.kt" "$SRC/AllowSuffixStore.kt" "$SRC/NotificationRateLimiter.kt"
+  "$SRC/RepeatCallerTracker.kt" "$SRC/AllowSuffixStore.kt" "$SRC/NotificationRateLimiter.kt" "$SRC/OutboundKnown.kt"
   "$SRC/BlockHistoryStore.kt"
   # Ring consolidation (2026-11): prefix rules + store, schema v1 transfer,
   # number inspection. All pure or SharedPreferences-backed, like the rest.
@@ -223,7 +224,7 @@ TEST_SRCS=(
   "$T/ProtectionDataVersionTest.kt"
   "$T/CountryPackTest.kt" "$T/UsCountryPackTest.kt" "$T/NanpSpoofDetectorTest.kt"
   "$T/SpamCacheTest.kt" "$T/OutboundGuardTest.kt" "$T/WangiriTrackerTest.kt"
-  "$T/AllowSuffixStoreTest.kt" "$T/NotificationRateLimiterTest.kt" "$T/BlockHistoryStoreTest.kt"
+  "$T/AllowSuffixStoreTest.kt" "$T/NotificationRateLimiterTest.kt" "$T/OutboundKnownTest.kt" "$T/BlockHistoryStoreTest.kt"
   "$T/RepeatCallerTrackerTest.kt"
   # Engine-level suites. CallDecisionTest alone is 111 tests over decide() —
   # the product's core — and had never been executed by anything.

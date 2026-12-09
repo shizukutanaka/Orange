@@ -235,9 +235,10 @@ class RestoreReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val n = intent.getStringExtra(TrustNotifier.EXTRA_NUMBER) ?: return
         val prefs = ctx.getSharedPreferences(SilentBlockerService.PREFS, Context.MODE_PRIVATE)
-        val set = prefs.getStringSet(SilentBlockerService.KEY_OUTBOUND, emptySet()).orEmpty().toMutableSet()
-        set.add(SpamCache.hash(prefs, n))
-        prefs.edit { putStringSet(SilentBlockerService.KEY_OUTBOUND, set) }
+        // Bounded write via OutboundKnown: a restore is subject to the
+        // same MAX_OUTBOUND_ENTRIES cap as a dial (see this class's
+        // KDoc) — adding the hash directly here used to bypass it.
+        OutboundKnown.addHash(prefs, SpamCache.hash(prefs, n))
         // SpamCache stores salted SHA-256 hashes — remove via the cache API so the
         // hash (not the plaintext string) is actually erased. Direct KEY_SPAM removal
         // of the plaintext would always be a no-op and leave Layer 6 permanently armed.
