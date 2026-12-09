@@ -64,6 +64,14 @@ internal object BlockHistoryStore {
                     ?: return@mapNotNull null
                 Entry(parts[0], ts, reason)
             }
+            // Re-apply the bound on read, not just on write: legacy or
+            // corrupted prefs can hold more valid lines than record() would
+            // ever save. Stored order is newest first, so take() keeps the
+            // newest entries and evicts the oldest — the same eviction
+            // record() applies. load() does not write back, but every
+            // mutation (record/remove) round-trips through load(), so the
+            // capped view is what the next save persists.
+            .take(MAX_ENTRIES)
     }
 
     @Synchronized
