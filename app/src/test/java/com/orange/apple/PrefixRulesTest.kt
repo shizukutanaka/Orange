@@ -82,4 +82,33 @@ class PrefixRulesTest {
         val broad = PrefixRule("080", PrefixRule.SCOPE_NATIONAL)
         assertEquals(broad, matchPrefixRule("08001234567", "JP", listOf(broad, tollfreeRule)))
     }
+
+    // --- Matching order (pinned 2026-12-10) ------------------------------------
+    //
+    // The engine's contract is insertion order, NOT specificity: there is
+    // no longest-prefix priority. Which rule is reported as the match
+    // follows the order the user added the rules (PrefixBlockStore's
+    // listForEngine order); whether the number is blocked at all never
+    // depends on it, because decide() only tests for a non-null match.
+
+    @Test fun `narrower rule wins when it was added first`() {
+        val broad = PrefixRule("080", PrefixRule.SCOPE_NATIONAL)
+        assertEquals(tollfreeRule, matchPrefixRule("08001234567", "JP", listOf(tollfreeRule, broad)))
+    }
+
+    @Test fun `cross-scope overlap follows insertion order for domestic delivery`() {
+        // Both rules match the same caller: "090" hits the national
+        // target, "8190" hits the e164 target derived from it.
+        val national = PrefixRule("090", PrefixRule.SCOPE_NATIONAL)
+        assertEquals(national, matchPrefixRule("09012345678", "JP", listOf(national, jpMobileRule)))
+        assertEquals(jpMobileRule, matchPrefixRule("09012345678", "JP", listOf(jpMobileRule, national)))
+    }
+
+    @Test fun `cross-scope overlap follows insertion order for e164 delivery`() {
+        // Same caller delivered as +81…: "090" hits the derived national
+        // target, "8190" hits the e164 target. Insertion order decides.
+        val national = PrefixRule("090", PrefixRule.SCOPE_NATIONAL)
+        assertEquals(national, matchPrefixRule("+819012345678", "JP", listOf(national, jpMobileRule)))
+        assertEquals(jpMobileRule, matchPrefixRule("+819012345678", "JP", listOf(jpMobileRule, national)))
+    }
 }

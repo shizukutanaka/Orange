@@ -100,4 +100,37 @@ class PrefixRuleDecisionTest {
         val d = decide(call("08001234567"), baseState)
         assertEquals(Verdict.RING, d.verdict)
     }
+
+    // --- Rule order (pinned 2026-12-10) ----------------------------------------
+    //
+    // matchPrefixRule reports the first-added matching rule, but decide()
+    // consumes only "some rule matched", so permuting the rule list can
+    // never change a verdict or a reason — including across scopes and
+    // next to the trust layers that outrank Layer 6b.
+
+    @Test fun `rule order never changes the verdict or reason`() {
+        val broad = PrefixRule("080", PrefixRule.SCOPE_NATIONAL)
+        val crossScope = PrefixRule("8180", PrefixRule.SCOPE_E164)
+        val orders = listOf(
+            listOf(broad, tollfreeRule, crossScope),
+            listOf(crossScope, tollfreeRule, broad),
+            listOf(tollfreeRule, crossScope, broad),
+        )
+        for (rules in orders) {
+            val d = decide(call("08001234567"), baseState.copy(prefixRules = rules))
+            assertEquals(Verdict.SILENCE, d.verdict)
+            assertEquals(BlockReason.PREFIX_RULE, d.reason)
+        }
+    }
+
+    @Test fun `rule order never lets a rule outrank a trusted number`() {
+        val broad = PrefixRule("080", PrefixRule.SCOPE_NATIONAL)
+        for (rules in listOf(listOf(broad, tollfreeRule), listOf(tollfreeRule, broad))) {
+            val state = baseState.copy(
+                prefixRules = rules,
+                outboundKnown = setOf("08001234567"),
+            )
+            assertEquals(Verdict.RING, decide(call("08001234567"), state).verdict)
+        }
+    }
 }
