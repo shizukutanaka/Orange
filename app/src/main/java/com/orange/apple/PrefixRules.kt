@@ -59,6 +59,15 @@ fun canonicalPrefixRule(input: String?): PrefixRule? {
 /**
  * Returns the first rule in [rules] that matches [number], or null.
  *
+ * "First" is insertion order (the order the user added the rules —
+ * PrefixBlockStore.listForEngine), NOT longest-prefix specificity:
+ * there is deliberately no priority among rules, because every rule
+ * has the same effect. The order decides only which rule is reported
+ * as the match (NumberInspector's display); whether the number is
+ * blocked never depends on it — decide() tests only for a non-null
+ * result. Pinned by PrefixRulesTest's matching-order tests and
+ * PrefixRuleDecisionTest's order-invariance tests.
+ *
  * [number] is the engine's normalized form (ASCII digits, optional
  * leading '+') and may be domestic ("090…") or E.164 ("+8190…") for
  * the same caller, so both match targets are derived from it:
