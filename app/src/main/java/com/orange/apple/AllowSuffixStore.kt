@@ -78,7 +78,13 @@ internal object AllowSuffixStore {
         // allow() applies. loadOrdered does not write back, but every
         // mutation (allow/revoke) round-trips through it, so the capped
         // view is what the next save persists.
+        // Drop duplicates before counting the cap: corrupted prefs with
+        // repeated tokens must not occupy MAX slots, and revoke() removes
+        // only the first matching element, so a duplicated suffix would
+        // survive revocation. distinct() keeps first occurrences — the
+        // same convention PrefixBlockStore.loadOrdered uses.
         else raw.split(' ').filter { it.length == SUFFIX_DIGITS && it.all { c -> c.isDigit() } }
+            .distinct()
             .takeLast(MAX)
     }
 
