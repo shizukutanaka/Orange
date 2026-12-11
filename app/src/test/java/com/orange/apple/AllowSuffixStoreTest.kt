@@ -180,4 +180,35 @@ class AllowSuffixStoreTest {
         assertFalse(AllowSuffixStore.isAllowed(prefs, "09010000"))
         assertTrue(AllowSuffixStore.isAllowed(prefs, "09010099"))
     }
+
+    @Test
+    fun `load deduplicates raw prefs for display`() {
+        // Corrupted/legacy raw prefs with a repeated token: listAllowed must
+        // not surface the same suffix twice.
+        prefs.edit().putString("allow_suffix", "1234 5678 1234").apply()
+        assertEquals(listOf("5678", "1234"), AllowSuffixStore.listAllowed(prefs))
+    }
+
+    @Test
+    fun `revoke of duplicated suffix fully removes it`() {
+        // revoke() removes only the first matching element; without dedup on
+        // load, a duplicated raw entry would survive revocation.
+        prefs.edit().putString("allow_suffix", "1234 5678 1234").apply()
+        AllowSuffixStore.revoke(prefs, "****1234")
+        assertFalse("duplicated suffix must be gone after revoke",
+            AllowSuffixStore.isAllowed(prefs, "09012341234"))
+        assertTrue("unrelated suffix must survive",
+            AllowSuffixStore.isAllowed(prefs, "09012345678"))
+    }
+
+    @Test
+    fun `load counts cap after dedup so duplicates cannot evict real entries`() {
+        // 101 raw tokens but only 100 distinct valid suffixes: all 100 must
+        // survive — the duplicate must not occupy a cap slot.
+        val tokens = (0 until 100).map { "%04d".format(it) } + "0099"
+        prefs.edit().putString("allow_suffix", tokens.joinToString(" ")).apply()
+        assertEquals(100, AllowSuffixStore.listAllowed(prefs).size)
+        assertTrue(AllowSuffixStore.isAllowed(prefs, "09010000"))
+        assertTrue(AllowSuffixStore.isAllowed(prefs, "09010099"))
+    }
 }
