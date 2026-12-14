@@ -59,6 +59,29 @@ class NotificationRateLimiterTest {
         assertFalse(NotificationRateLimiter.shouldNotify(p, "", 3000L))
     }
 
+    @Test fun negative_stored_count_does_not_defeat_cap() {
+        // Corrupted/legacy stored count below zero must not let more than
+        // MAX_NOTIFS_PER_WINDOW notifications fire in one window.
+        val base = 1_700_000_000_000L
+        val p = FakePrefs()
+        p.edit().putLong("nrl_window_start", base).putInt("nrl_window_count", -3).putString("nrl_seen_numbers", "").apply()
+        var fired = 0
+        repeat(10) { i -> if (NotificationRateLimiter.shouldNotify(p, "+probe$i", base + i)) fired++ }
+        assertEquals(NotificationRateLimiter.MAX_NOTIFS_PER_WINDOW, fired)
+    }
+
+    @Test fun oversized_stored_seen_does_not_expand_storage() {
+        // Stored seen set larger than the cap: a new number must not fire
+        // (cap already exhausted) and storage must not grow further.
+        val base = 1_700_000_000_000L
+        val p = FakePrefs()
+        val bigSeen = (1..100).joinToString(" ") { "h$it" }
+        p.edit().putLong("nrl_window_start", base).putInt("nrl_window_count", 0).putString("nrl_seen_numbers", bigSeen).apply()
+        assertFalse(NotificationRateLimiter.shouldNotify(p, "+probe-new", base + 1))
+        val stored = p.getString("nrl_seen_numbers", "") ?: ""
+        assertTrue(stored.split(' ').filter { it.isNotBlank() }.size <= NotificationRateLimiter.MAX_NOTIFS_PER_WINDOW)
+    }
+
     @Test fun backward_clock_jump_resets_window() {
         // If the system clock jumps backward, the window must reset to avoid
         // a permanent state where the rate limiter is disabled.
