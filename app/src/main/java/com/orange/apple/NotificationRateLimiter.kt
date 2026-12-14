@@ -49,9 +49,24 @@ internal object NotificationRateLimiter {
         val inWindow = nowMs >= windowStart && nowMs - windowStart < WINDOW_MS
 
         val (count, seen) = if (inWindow) {
-            prefs.getInt(KEY_WINDOW_COUNT, 0) to
-                (prefs.getString(KEY_SEEN_NUMBERS, "") ?: "")
-                    .split(' ').filter { it.isNotBlank() }.toMutableSet()
+            val storedCount = prefs.getInt(KEY_WINDOW_COUNT, 0)
+            val storedSeen = prefs.getString(KEY_SEEN_NUMBERS, "") ?: ""
+            val orderedSeen = storedSeen.split(' ')
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(MAX_NOTIFS_PER_WINDOW)
+            val normalizedCount = maxOf(
+                storedCount.coerceIn(0, MAX_NOTIFS_PER_WINDOW),
+                orderedSeen.size,
+            )
+            val normalizedSeen = orderedSeen.joinToString(" ")
+            if (storedCount != normalizedCount || storedSeen != normalizedSeen) {
+                prefs.edit {
+                    putInt(KEY_WINDOW_COUNT, normalizedCount)
+                    putString(KEY_SEEN_NUMBERS, normalizedSeen)
+                }
+            }
+            normalizedCount to orderedSeen.toMutableSet()
         } else {
             0 to mutableSetOf()
         }
