@@ -19,7 +19,7 @@ Steps 1, 3 and 4 are described in full below. All three are mechanical.
 **The open product decisions live elsewhere.** This file used to carry one
 ("decide the two intentionally-failing `DomesticSpoofDetector` tests") — that is
 **resolved**: both now assert the abstain with the ITU-T E.164 reasoning written
-into the test body, and the suite runs 504/0 with an empty allowed-failure list.
+into the test body, and the suite runs 604/0 with an empty allowed-failure list.
 The four items once filed as "open decisions" (W6, W8, §1-12, §1-13) are each
 **already shipped as a concrete, verified default** — suffix-granularity allow,
 no full-screen interruption, no premium-rate layer, oracle retained. There is no
