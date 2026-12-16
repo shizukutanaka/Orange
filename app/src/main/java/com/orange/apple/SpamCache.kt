@@ -249,16 +249,19 @@ internal object SpamCache {
      * Drop expired entries from both KEY_SET and KEY_ORDER. Called from
      * [contains] on the screening hot path, which is also the only place that
      * reliably runs often enough to keep the file from carrying dead weight.
-     * Writes only when something actually expired, so the common case is a
-     * read-only pass.
+     * Writes only when something expired or the two keys are inconsistent,
+     * so the common case is a read-only pass.
      */
     @Synchronized
     private fun pruneExpired(prefs: SharedPreferences, nowMs: Long) {
         val raw = prefs.getString(KEY_ORDER, "") ?: ""
         if (raw.isEmpty() || EXPIRY_SEP !in raw) return  // nothing can expire
         val tokens = raw.split(' ').filter { it.isNotBlank() }
-        val live = tokens.filterNot { isExpired(it, nowMs) }
-        if (live.size == tokens.size) return             // nothing expired
+        val known = prefs.getStringSet(KEY_SET, emptySet()).orEmpty()
+        val live = tokens
+            .filterNot { isExpired(it, nowMs) }
+            .filter { hashOf(it) in known }
+        if (live.size == tokens.size) return             // nothing expired or inconsistent
         val liveHashes = live.map { hashOf(it) }.toMutableSet()
         prefs.edit {
             putStringSet(KEY_SET, liveHashes)
@@ -275,16 +278,18 @@ internal object SpamCache {
      * (partial-write corruption) is outside the eviction record, so no
      * write would ever remove it and the set stayed above the cap
      * permanently. When the stored state is oversized or the two keys
-     * disagree in count, rewrite both from the capped order list.
+     * disagree in membership or count, rewrite both from the capped order list.
      * Read-only in the common (consistent, within-cap) case.
      */
     @Synchronized
     private fun pruneOverflow(prefs: SharedPreferences, nowMs: Long) {
         val raw = prefs.getString(KEY_ORDER, "") ?: ""
         val current = prefs.getStringSet(KEY_SET, emptySet()).orEmpty()
-        val tokenCount = if (raw.isEmpty()) 0 else raw.split(' ').count { it.isNotBlank() }
+        val tokens = if (raw.isEmpty()) emptyList() else raw.split(' ').filter { it.isNotBlank() }
+        val tokenCount = tokens.size
+        val tokenHashes = tokens.mapTo(mutableSetOf()) { hashOf(it) }
         if (current.size <= MAX_ENTRIES && tokenCount <= MAX_ENTRIES &&
-            current.size == tokenCount
+            current.size == tokenCount && current == tokenHashes
         ) {
             return // consistent and within the bound: nothing to repair
         }

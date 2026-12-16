@@ -290,4 +290,27 @@ class SpamCacheTest {
             .map { it.substringBefore('|') }.toSet()
         assertEquals(orderHashes, SpamCache.snapshot(p))
     }
+
+    @Test fun same_cardinality_set_order_mismatch_is_repaired_on_read() {
+        val p = FakePrefs()
+        val hashes = (0..2).map { SpamCache.hash(p, "+$it") }
+        p.edit().putStringSet("spam", mutableSetOf(hashes[1], hashes[2]))
+            .putString("spam_order", "${hashes[0]} ${hashes[1]}").apply()
+        assertEquals(2, SpamCache.snapshot(p).size)
+        assertTrue(SpamCache.contains(p, "+1", t0))
+        assertEquals(setOf(hashes[1]), SpamCache.snapshot(p))
+        assertEquals(hashes[1], p.getString("spam_order", ""))
+    }
+
+    @Test fun expiry_pruning_does_not_resurrect_order_only_hashes() {
+        val p = FakePrefs()
+        val orderOnly = SpamCache.hash(p, "+order-only")
+        val expiring = SpamCache.hash(p, "+expiring")
+        val expiredToken = "$expiring|${t0 - 1}"
+        p.edit().putStringSet("spam", mutableSetOf(expiring))
+            .putString("spam_order", "$orderOnly $expiredToken").apply()
+        assertFalse(SpamCache.contains(p, "+unrelated", t0))
+        assertEquals(emptySet<String>(), SpamCache.snapshot(p))
+        assertEquals("", p.getString("spam_order", ""))
+    }
 }
