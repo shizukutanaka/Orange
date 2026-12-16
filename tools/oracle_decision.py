@@ -25,7 +25,7 @@ comparing, so nobody was ever told to investigate.
 
 The premise it was written under has also expired. It assumed local iteration
 "WITHOUT a JVM (e.g. a container that only has Python)". tools/run-pure-tests.sh
-now runs 435 real Kotlin tests in ~30s with no Android SDK and no network, so
+now runs 604 real Kotlin tests in ~30s with no Android SDK and no network, so
 the engine can be exercised directly almost anywhere this script can run.
 
 Kept for now because it costs nothing and a divergence IS visible to a reader
