@@ -128,4 +128,26 @@ class OutboundGuardTest {
         val raw = p.getString("outbound_guard", "")!!
         assertFalse("raw number must not appear in stored guard value", raw.contains(number))
     }
+
+    @Test fun `snapshot reapplies max entries to oversized raw store`() {
+        val p = FakePrefs()
+        val now = 1_000_000L
+        val total = 100
+        val numbers = (0 until total).map { "0901234${it.toString().padStart(4, '0')}" }
+        val raw = numbers.mapIndexed { i, n -> "${SpamCache.hash(p, n)}:${now + i}" }.joinToString(" ")
+        p.edit().putString("outbound_guard", raw).apply()
+
+        val readAt = now + total
+        val cutoff = total - OutboundGuard.MAX_ENTRIES
+        val surviving = numbers.count { OutboundGuard.wasRecentlyFlagged(p, it, readAt) }
+        assertEquals(OutboundGuard.MAX_ENTRIES, surviving)
+        assertFalse("oldest entry must be dropped by the read-side cap",
+            OutboundGuard.wasRecentlyFlagged(p, numbers[0], readAt))
+        assertFalse("entry just outside the newest cap window must be dropped",
+            OutboundGuard.wasRecentlyFlagged(p, numbers[cutoff - 1], readAt))
+        assertTrue("first entry inside the newest cap window must survive",
+            OutboundGuard.wasRecentlyFlagged(p, numbers[cutoff], readAt))
+        assertTrue("newest entry must survive",
+            OutboundGuard.wasRecentlyFlagged(p, numbers[total - 1], readAt))
+    }
 }

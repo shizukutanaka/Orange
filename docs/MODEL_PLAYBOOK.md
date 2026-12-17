@@ -177,7 +177,7 @@ B の残り3手順が済んだ時点で、この節ごと削除してよい(A �
 ### Opus/Sonnet 共通の作業手順(このセッションで有効だった規律)
 1. 開始時に `docs/FEATURE_AUDIT.md` を読む(再発見の無駄と制約違反を防ぐ)。
 2. 変更は小さく、**1論点=1コミット**。コミットメッセージに「何が矛盾していたか」を書く(将来の再発見防止)。
-3. 検証: Gradle ビルドはサンドボックスで不可 → `bash tools/run-pure-tests.sh`(604テスト、SDK不要)+ 机上トレース。**push 後は CI(`ci.yml`)が全ゲート + SDK 有りの完全ビルドを回す**ので、サンドボックスで検証できなかった部分はそこで確認できる。
+3. 検証: Gradle ビルドはサンドボックスで不可 → `bash tools/run-pure-tests.sh`(607テスト、SDK不要)+ 机上トレース。**push 後は CI(`ci.yml`)が全ゲート + SDK 有りの完全ビルドを回す**ので、サンドボックスで検証できなかった部分はそこで確認できる。
 4. 発見した問題は3分類 — **機械的に直せる**(直す)/**陳腐化**(記録どおり更新)/**設計判断**(FEATURE_AUDIT に記録して止まる)。テストの assertion を黙って実装に合わせる改変は禁止(gap の隠蔽)。
 5. 迷ったら削る方向へ(DESIGN_NOTES の subtraction 哲学)。機能追加 PR より削除 PR が歓迎される製品。
 
@@ -193,9 +193,9 @@ B の残り3手順が済んだ時点で、この節ごと削除してよい(A �
 
 ```bash
 # 純粋ロジック層のテスト実行(SDK 不要、~0.2秒)
-bash tools/run-pure-tests.sh          # 期待値: 604 run / 0 failures(いかなる失敗も回帰)
+bash tools/run-pure-tests.sh          # 期待値: 607 run / 0 failures(いかなる失敗も回帰)
 # CI と同じ全ゲートをローカルで:
-bash .githooks/pre-push               # privacy guard → oracle 31 → 604 tests
+bash .githooks/pre-push               # privacy guard → oracle 31 → 607 tests
 
 # ロケール4ファイルのキー集合一致
 cd app/src/main/res && for f in values values-ja values-zh values-ko; do \

@@ -105,7 +105,11 @@ internal object RepeatCallerTracker {
                 .filter { nowMs >= it && nowMs - it < WINDOW_MS }
             if (times.isNotEmpty()) out[key] = times.toMutableList()
         }
-        return out
+        if (out.size <= MAX_ENTRIES) return out
+        return out.entries
+            .sortedByDescending { it.value.maxOrNull() ?: 0L }
+            .take(MAX_ENTRIES)
+            .associate { it.toPair() }
     }
 
     private fun save(prefs: SharedPreferences, map: Map<String, List<Long>>) {

@@ -61,7 +61,11 @@ internal object WangiriTracker {
             val ts = entry.substring(colon + 1).toLongOrNull() ?: return@forEach
             if (nowMs >= ts && nowMs - ts < WANGIRI_WINDOW_MS) out[num] = ts
         }
-        return out
+        if (out.size <= MAX_ENTRIES) return out
+        return out.entries
+            .sortedByDescending { it.value }
+            .take(MAX_ENTRIES)
+            .associate { it.toPair() }
     }
 
     /** Record a short-ring candidate. Prunes expired entries as a side effect. */
