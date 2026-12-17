@@ -92,7 +92,11 @@ internal object OutboundGuard {
             val ts = entry.substring(colon + 1).toLongOrNull() ?: return@forEach
             if (nowMs >= ts && nowMs - ts < WINDOW_MS) out[num] = ts
         }
-        return out
+        if (out.size <= MAX_ENTRIES) return out
+        return out.entries
+            .sortedByDescending { it.value }
+            .take(MAX_ENTRIES)
+            .associate { it.toPair() }
     }
 
     private fun save(prefs: SharedPreferences, map: Map<String, Long>) {

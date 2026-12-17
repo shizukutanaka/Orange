@@ -60,4 +60,28 @@ class RepeatCallerTrackerTest {
         repeat(4) { i -> RepeatCallerTracker.record(prefs, number, t0 + i * 1_000L) }
         assertFalse(RepeatCallerTracker.isRepeatOffender(prefs, other, t0 + 5_000))
     }
+
+    @Test fun `snapshot reapplies max entries to oversized raw store`() {
+        val total = 100
+        val maxEntries = 64
+        val numbers = (0 until total).map { "0801234${it.toString().padStart(4, '0')}" }
+        val raw = numbers.mapIndexed { i, n ->
+            val base = t0 + i * 10L
+            "${SpamCache.hash(prefs, n)}:$base:${base + 1}:${base + 2}:${base + 3}"
+        }.joinToString("|")
+        prefs.edit().putString("repeat_caller", raw).apply()
+
+        val readAt = t0 + total * 10L
+        val cutoff = total - maxEntries
+        val surviving = numbers.count { RepeatCallerTracker.isRepeatOffender(prefs, it, readAt) }
+        assertEquals(maxEntries, surviving)
+        assertFalse("oldest entry must be dropped by the read-side cap",
+            RepeatCallerTracker.isRepeatOffender(prefs, numbers[0], readAt))
+        assertFalse("entry just outside the newest cap window must be dropped",
+            RepeatCallerTracker.isRepeatOffender(prefs, numbers[cutoff - 1], readAt))
+        assertTrue("first entry inside the newest cap window must survive",
+            RepeatCallerTracker.isRepeatOffender(prefs, numbers[cutoff], readAt))
+        assertTrue("newest entry must survive",
+            RepeatCallerTracker.isRepeatOffender(prefs, numbers[total - 1], readAt))
+    }
 }

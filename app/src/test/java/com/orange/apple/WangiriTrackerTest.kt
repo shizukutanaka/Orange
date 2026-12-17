@@ -99,4 +99,19 @@ class WangiriTrackerTest {
         assertFalse("raw number must not be a snapshot key", snap.containsKey(number))
         assertTrue("hash must be present as key", snap.containsKey(hashOf(number)))
     }
+
+    @Test fun `snapshot reapplies max entries to oversized raw store`() {
+        val total = 100
+        val numbers = (0 until total).map { "+8191${it.toString().padStart(8, '0')}" }
+        val raw = numbers.mapIndexed { i, n -> "${hashOf(n)}:${t0 + i}" }.joinToString(" ")
+        prefs.edit().putString("wangiri_candidates", raw).apply()
+
+        val snap = snapAt(t0 + total)
+        val cutoff = total - WangiriTracker.MAX_ENTRIES
+        assertEquals(WangiriTracker.MAX_ENTRIES, snap.size)
+        assertNull("oldest entry must be dropped by the read-side cap", snap[hashOf(numbers[0])])
+        assertNull("entry just outside the newest cap window must be dropped", snap[hashOf(numbers[cutoff - 1])])
+        assertNotNull("first entry inside the newest cap window must survive", snap[hashOf(numbers[cutoff])])
+        assertNotNull("newest entry must survive", snap[hashOf(numbers[total - 1])])
+    }
 }
