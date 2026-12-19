@@ -217,15 +217,20 @@ internal object SpamCache {
     private fun hashOf(token: String): String = token.substringBefore(EXPIRY_SEP)
 
     /**
-     * True if [token] carries an expiry stamp that is at or before [nowMs].
+     * True if [token] must be dropped as expired or malformed at [nowMs].
      * A backward clock (nowMs < stamp) simply means "not yet expired", which is
      * the safe direction: we keep silencing rather than suddenly un-blocking a
      * scammer because the clock moved.
+     *
+     * The writer emits either a bare hash (permanent) or hash|digits (expiring).
+     * A non-numeric suffix is neither, and treating it like a bare hash silently
+     * upgrades one temporary automatic block into a permanent one. Drop it with
+     * the expired entries instead.
      */
     private fun isExpired(token: String, nowMs: Long): Boolean {
         val sep = token.indexOf(EXPIRY_SEP)
         if (sep < 0) return false                       // permanent entry
-        val stamp = token.substring(sep + 1).toLongOrNull() ?: return false
+        val stamp = token.substring(sep + 1).toLongOrNull() ?: return true
         return nowMs >= stamp
     }
 

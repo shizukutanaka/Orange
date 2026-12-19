@@ -190,14 +190,24 @@ class SpamCacheTest {
         assertEquals(0, SpamCache.snapshot(p).size)
     }
 
-    @Test fun legacy_entries_without_an_expiry_stamp_stay_permanent() {
+    @Test fun expiry_storage_form_is_interpreted_strictly() {
         // Upgrade path: an install that predates expiry support has bare hashes
         // in KEY_ORDER. Those must keep working and must never be treated as
         // expired (no migration step, no silent data loss).
         val p = FakePrefs()
-        val h = SpamCache.hash(p, "+819012345678")
+        val number = "+819012345678"
+        val h = SpamCache.hash(p, number)
         p.edit().putStringSet("spam", mutableSetOf(h)).putString("spam_order", h).apply()
-        assertTrue(SpamCache.contains(p, "+819012345678", t0 + SpamCache.DEFAULT_TTL_MS * 10))
+        assertTrue(SpamCache.contains(p, number, t0 + SpamCache.DEFAULT_TTL_MS * 10))
+
+        // The writer emits either that bare hash (permanent) or hash|digits
+        // (expiring). A corrupted suffix is neither: treating it as a bare
+        // hash silently upgrades one temporary, automatic block into a
+        // permanent one. Malformed storage must be dropped instead.
+        p.edit().putString("spam_order", "$h|not-a-timestamp").apply()
+        assertFalse(SpamCache.contains(p, number, t0))
+        assertEquals(0, SpamCache.snapshot(p).size)
+        assertEquals("", p.getString("spam_order", ""))
     }
 
     // --- Load-side bound re-application --------------------------------------
