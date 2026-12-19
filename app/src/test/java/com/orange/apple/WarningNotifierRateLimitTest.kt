@@ -295,4 +295,18 @@ class WarningNotifierRateLimitTest {
         WarningNotifier.pruneStaleRateLimitKeys(p, now)
         assertTrue("fresh warn_shown key should survive", p.contains(key))
     }
+
+
+    @Test fun `pruneStaleRateLimitKeys removes overflowing timestamps`() {
+        val p = FakePrefs()
+        val now = 1_700_000_000_000L
+        val keys = listOf(
+            "highrisk_last_deadbeefcafebabe",
+            "outbound_warn_ts_deadbeefcafebabe",
+            "warn_shown_last_deadbeefcafebabe",
+        )
+        keys.forEach { p.edit().putLong(it, Long.MIN_VALUE).apply() }
+        WarningNotifier.pruneStaleRateLimitKeys(p, now)
+        keys.forEach { assertFalse("overflowing ancient key must be pruned: $it", p.contains(it)) }
+    }
 }

@@ -241,14 +241,19 @@ internal object WarningNotifier {
      * in one pass to avoid separate O(n) prefs.all scans.
      */
     internal fun pruneStaleRateLimitKeys(prefs: android.content.SharedPreferences, now: Long) {
+        fun isStale(ts: Long, windowMs: Long): Boolean {
+            if (now < ts) return false
+            val elapsedMs = now - ts
+            return elapsedMs < 0L || elapsedMs >= windowMs
+        }
         val stale = prefs.all.entries.filter { (k, v) ->
             when {
                 k.startsWith("highrisk_last_") ->
-                    v is Long && now >= (v as Long) && now - (v as Long) >= HIGHRISK_WARN_WINDOW_MS
+                    v is Long && isStale(v as Long, HIGHRISK_WARN_WINDOW_MS)
                 k.startsWith("outbound_warn_ts_") ->
-                    v is Long && now >= (v as Long) && now - (v as Long) >= OUTBOUND_WARN_WINDOW_MS
+                    v is Long && isStale(v as Long, OUTBOUND_WARN_WINDOW_MS)
                 k.startsWith("warn_shown_last_") ->
-                    v is Long && now >= (v as Long) && now - (v as Long) >= WARN_SHOWN_DEDUP_WINDOW_MS
+                    v is Long && isStale(v as Long, WARN_SHOWN_DEDUP_WINDOW_MS)
                 else -> false
             }
         }.map { it.key }

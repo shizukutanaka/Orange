@@ -107,11 +107,16 @@ object PostCallAdvisor {
     }
 
     internal fun pruneStaleRateKeys(prefs: android.content.SharedPreferences, now: Long) {
+        fun isStale(ts: Long): Boolean {
+            if (now < ts) return false
+            val elapsedMs = now - ts
+            return elapsedMs < 0L || elapsedMs >= WINDOW_MS
+        }
         val stale = prefs.all.entries
             // Guard now >= ts before subtracting: a backward clock jump makes
             // now - ts negative which wraps to a huge Long, incorrectly pruning
             // a rate-limit key that should still be in effect.
-            .filter { (k, v) -> k.startsWith("postcall_last_") && v is Long && now >= (v as Long) && now - v >= WINDOW_MS }
+            .filter { (k, v) -> k.startsWith("postcall_last_") && v is Long && isStale(v as Long) }
             .map { it.key }
         if (stale.isNotEmpty()) {
             prefs.edit { stale.forEach { remove(it) } }

@@ -82,6 +82,14 @@ class PostCallAdvisorTest {
             prefs.contains("postcall_last_09012345678"))
     }
 
+    @Test fun `prune removes key whose timestamp overflows elapsed calculation`() {
+        val now = 1_700_000_000_000L
+        prefs.edit().putLong("postcall_last_09012345678", Long.MIN_VALUE).apply()
+        PostCallAdvisor.pruneStaleRateKeys(prefs, now)
+        assertFalse("overflowing ancient key must be pruned",
+            prefs.contains("postcall_last_09012345678"))
+    }
+
     @Test fun `prune does not prune key at exactly window boundary`() {
         // At exactly now - ts == WINDOW_MS, the key is just expiring. The condition
         // is `>= WINDOW_MS` so it IS pruned at the boundary (caller can see advisor again).
