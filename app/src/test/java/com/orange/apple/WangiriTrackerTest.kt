@@ -23,11 +23,15 @@ class WangiriTrackerTest {
         assertEquals(t0, snap[hashOf(number)])
     }
 
-    @Test fun `entry expires after 6 hours`() {
+    @Test fun `expired and overflowing timestamps do not appear in snapshot`() {
         WangiriTracker.record(prefs, number, t0)
         val after = t0 + WANGIRI_WINDOW_MS + 1
         val snap = snapAt(after)
         assertNull(snap[hashOf(number)])
+
+        val overflowed = "${hashOf(number)}:${Long.MIN_VALUE}"
+        prefs.edit().putString("wangiri_candidates", overflowed).apply()
+        assertNull(snapAt(t0)[hashOf(number)])
     }
 
     @Test fun `entry still present just before expiry`() {
