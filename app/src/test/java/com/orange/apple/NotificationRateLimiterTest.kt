@@ -82,6 +82,19 @@ class NotificationRateLimiterTest {
         assertTrue(stored.split(' ').filter { it.isNotBlank() }.size <= NotificationRateLimiter.MAX_NOTIFS_PER_WINDOW)
     }
 
+    @Test fun overflowing_stored_window_start_resets_window() {
+        val now = 1_700_000_000_000L
+        val p = FakePrefs()
+        p.edit()
+            .putLong("nrl_window_start", Long.MIN_VALUE)
+            .putInt("nrl_window_count", NotificationRateLimiter.MAX_NOTIFS_PER_WINDOW)
+            .putString("nrl_seen_numbers", "h1 h2 h3 h4 h5")
+            .apply()
+
+        assertTrue(NotificationRateLimiter.shouldNotify(p, "+probe", now))
+        assertEquals(now, p.getLong("nrl_window_start", 0L))
+    }
+
     @Test fun backward_clock_jump_resets_window() {
         // If the system clock jumps backward, the window must reset to avoid
         // a permanent state where the rate limiter is disabled.

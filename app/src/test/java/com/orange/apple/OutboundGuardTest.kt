@@ -120,6 +120,17 @@ class OutboundGuardTest {
             callbackAt - flaggedAt!! < OutboundGuard.ACTIVE_SCAM_WINDOW_MS)
     }
 
+    @Test fun `overflowing stored timestamp does not re-enter window`() {
+        val p = FakePrefs()
+        val now = 1_700_000_000_000L
+        val number = "09012345678"
+        val hash = SpamCache.hash(p, number)
+        p.edit().putString("outbound_guard", "$hash:${Long.MIN_VALUE}").apply()
+
+        assertFalse(OutboundGuard.wasRecentlyFlagged(p, number, now))
+        assertNull(OutboundGuard.flaggedAt(p, number, now))
+    }
+
     @Test fun `raw number not stored in prefs value`() {
         val p = FakePrefs()
         val number = "09012345678"

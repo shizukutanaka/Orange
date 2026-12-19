@@ -90,7 +90,8 @@ internal object OutboundGuard {
             if (colon <= 0) return@forEach
             val num = entry.substring(0, colon)
             val ts = entry.substring(colon + 1).toLongOrNull() ?: return@forEach
-            if (nowMs >= ts && nowMs - ts < WINDOW_MS) out[num] = ts
+            val elapsedMs = nowMs - ts
+            if (nowMs >= ts && elapsedMs >= 0L && elapsedMs < WINDOW_MS) out[num] = ts
         }
         if (out.size <= MAX_ENTRIES) return out
         return out.entries

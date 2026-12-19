@@ -102,7 +102,10 @@ internal object RepeatCallerTracker {
             val key = parts[0]
             val times = parts.drop(1)
                 .mapNotNull { it.toLongOrNull() }
-                .filter { nowMs >= it && nowMs - it < WINDOW_MS }
+                .filter {
+                    val elapsedMs = nowMs - it
+                    nowMs >= it && elapsedMs >= 0L && elapsedMs < WINDOW_MS
+                }
             if (times.isNotEmpty()) out[key] = times.toMutableList()
         }
         if (out.size <= MAX_ENTRIES) return out

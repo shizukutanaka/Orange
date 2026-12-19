@@ -61,6 +61,14 @@ class RepeatCallerTrackerTest {
         assertFalse(RepeatCallerTracker.isRepeatOffender(prefs, other, t0 + 5_000))
     }
 
+    @Test fun `overflowing stored timestamps do not count as recent calls`() {
+        val hash = SpamCache.hash(prefs, number)
+        val times = (1..4).joinToString(":") { Long.MIN_VALUE.toString() }
+        prefs.edit().putString("repeat_caller", "$hash:$times").apply()
+
+        assertFalse(RepeatCallerTracker.isRepeatOffender(prefs, number, t0))
+    }
+
     @Test fun `snapshot reapplies max entries to oversized raw store`() {
         val total = 100
         val maxEntries = 64

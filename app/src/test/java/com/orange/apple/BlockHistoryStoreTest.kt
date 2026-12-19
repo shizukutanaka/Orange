@@ -131,6 +131,16 @@ class BlockHistoryStoreTest {
     }
 
     @Test
+    fun `overflowing stored timestamp is expired rather than kept`() {
+        val now = 1_700_000_000_000L
+        prefs.edit()
+            .putString("block_history", "****1234\t${Long.MIN_VALUE}\tSPAM_CACHE")
+            .apply()
+
+        assertTrue(BlockHistoryStore.load(prefs, now).isEmpty())
+    }
+
+    @Test
     fun `load re-applies MAX_ENTRIES to oversized raw prefs keeping newest`() {
         // record() caps on write, but the bound must also hold on read:
         // legacy or corrupted prefs can hold more valid lines than the write

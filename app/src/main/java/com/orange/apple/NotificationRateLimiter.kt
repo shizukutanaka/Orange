@@ -46,7 +46,8 @@ internal object NotificationRateLimiter {
         val key = if (number.isEmpty()) "#" else SpamCache.hash(prefs, number).take(16)
         val windowStart = prefs.getLong(KEY_WINDOW_START, 0L)
         // If nowMs < windowStart, the system clock jumped backward. Treat as expired window.
-        val inWindow = nowMs >= windowStart && nowMs - windowStart < WINDOW_MS
+        val elapsedMs = nowMs - windowStart
+        val inWindow = nowMs >= windowStart && elapsedMs >= 0L && elapsedMs < WINDOW_MS
 
         val (count, seen) = if (inWindow) {
             val storedCount = prefs.getInt(KEY_WINDOW_COUNT, 0)
