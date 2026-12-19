@@ -144,7 +144,7 @@ When a call arrives, Orange evaluates in strict order; first match wins:
 
 ### Testing
 
-- **Unit tests:** ~711 Kotlin tests across 41 files in `app/src/test/`
+- **Unit tests:** ~711 Kotlin tests across 42 files in `app/src/test/`
   - Pure decision-engine tests (`CallDecisionTest`, `DecisionPriorityTest`, `EngineInvariantTest`)
   - Component tests (`PoliceStationDirectoryTest`, `TaxAgencyDirectoryTest`, `CaribbeanPremiumNANPTest`, `RepeatCallerTracker`/`WangiriTracker` coverage in `ComponentTests`, `PhoneVariantsTest`, `PauseTileTest`, etc.)
   - No Android emulator or device required — files exercising `Context`-dependent Android adapter classes (`SilentBlockerService`, the Activities, the Widget) are deliberately outside this suite; Robolectric is intentionally not used
