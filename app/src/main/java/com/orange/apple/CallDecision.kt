@@ -241,8 +241,11 @@ fun decide(ctx: CallContext, state: CallState): Decision {
     // Layer 7: Wangiri callback. SilentBlockerService pre-computed whether any
     // phone variant of the current caller matches a recent short ring.
     val recentRingAt = state.wangiriRingAt
-    if (recentRingAt != null && ctx.nowMillis >= recentRingAt && ctx.nowMillis - recentRingAt < WANGIRI_WINDOW_MS) {
-        return Decision(Verdict.SILENCE, BlockReason.WANGIRI_CALLBACK)
+    if (recentRingAt != null && ctx.nowMillis >= recentRingAt) {
+        val elapsedMs = ctx.nowMillis - recentRingAt
+        if (elapsedMs >= 0L && elapsedMs < WANGIRI_WINDOW_MS) {
+            return Decision(Verdict.SILENCE, BlockReason.WANGIRI_CALLBACK)
+        }
     }
 
     // Layer 8: Domestic spoofing. A number that can't exist in the callee

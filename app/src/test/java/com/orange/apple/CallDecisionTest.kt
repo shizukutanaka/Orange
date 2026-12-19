@@ -110,6 +110,14 @@ class CallDecisionTest {
         assertEquals(BlockReason.WANGIRI_CALLBACK, d.reason)
     }
 
+    @Test fun wangiri_overflowing_timestamp_does_not_count_as_recent() {
+        val now = 1_700_000_000_000L
+        val state = emptyState.copy(wangiriRingAt = Long.MIN_VALUE)
+        val d = decide(call("0222211611", now = now), state)
+        assertEquals(Verdict.RING, d.verdict)
+        assertNull(d.reason)
+    }
+
     @Test fun wangiri_after_six_hours_no_longer_blocks() {
         val now = 1_700_000_000_000L
         val oldTs = now - (WANGIRI_WINDOW_MS + 1000L)
