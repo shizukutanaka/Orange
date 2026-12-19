@@ -61,8 +61,10 @@ class WeeklyDigest : BroadcastReceiver() {
 
         // Trust window check: during the first 7 days, per-block notifications
         // are active (via TrustNotifier), so the digest is not needed.
-        val ageMs = System.currentTimeMillis() - installTs
-        if (ageMs < TrustNotifier.TRUST_PERIOD_MS) return
+        val nowMs = System.currentTimeMillis()
+        val rawAgeMs = nowMs - installTs
+        if (nowMs < installTs || (rawAgeMs >= 0L && rawAgeMs < TrustNotifier.TRUST_PERIOD_MS)) return
+        val ageMs = if (rawAgeMs < 0L) Long.MAX_VALUE else rawAgeMs
 
         // After the trust window: weekly digest for the first 8 weeks,
         // then monthly thereafter. Never stop entirely — elderly users'
