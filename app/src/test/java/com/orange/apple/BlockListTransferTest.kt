@@ -127,6 +127,58 @@ class BlockListTransferTest {
         }
     }
 
+    @Test fun `non RFC 8259 number lexemes are rejected`() {
+        for (lexeme in listOf("01", "+1", "1.", ".5", "-.5", "007")) {
+            try {
+                MiniJson.parse(lexeme)
+                fail("expected JsonException for $lexeme")
+            } catch (e: MiniJson.JsonException) {
+                assertEquals("invalid JSON: bad number", e.message)
+            }
+        }
+    }
+
+    @Test fun `numbers that overflow to non finite values are rejected`() {
+        for (lexeme in listOf("1e999", "-1e999")) {
+            try {
+                MiniJson.parse(lexeme)
+                fail("expected JsonException for $lexeme")
+            } catch (e: MiniJson.JsonException) {
+                assertEquals("invalid JSON: bad number", e.message)
+            }
+        }
+    }
+
+    @Test fun `stringify rejects non finite numbers`() {
+        for (value in listOf(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN)) {
+            try {
+                MiniJson.stringify(value)
+                fail("expected JsonException for $value")
+            } catch (e: MiniJson.JsonException) {
+                assertEquals("invalid JSON: non-finite number", e.message)
+            }
+        }
+    }
+
+    @Test fun `valid JSON numbers keep their current parse and stringify behaviour`() {
+        assertParsedNumber("0", 0.0, "0")
+        assertParsedNumber("-0", -0.0, "0")
+        assertEquals(
+            java.lang.Double.doubleToRawLongBits(-0.0),
+            java.lang.Double.doubleToRawLongBits(MiniJson.parse("-0") as Double),
+        )
+        assertParsedNumber("1.5", 1.5, "1.5")
+        assertParsedNumber("1e3", 1000.0, "1000")
+        assertParsedNumber("9007199254740993", 9.007199254740992E15, "9.007199254740992E15")
+    }
+
+    private fun assertParsedNumber(input: String, expected: Double, expectedOutput: String) {
+        val parsed = MiniJson.parse(input)
+        assertTrue(parsed is Double)
+        assertEquals(expected, parsed as Double, 0.0)
+        assertEquals(expectedOutput, MiniJson.stringify(parsed))
+    }
+
     @Test fun `junk rejected`() {
         try {
             BlockListTransfer.importJson("not json")

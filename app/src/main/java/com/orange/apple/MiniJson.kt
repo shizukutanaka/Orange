@@ -46,6 +46,7 @@ object MiniJson {
 
     private fun formatNumber(n: Number): String {
         val d = n.toDouble()
+        if (d.isNaN() || d.isInfinite()) throw JsonException("invalid JSON: non-finite number")
         return if (d == Math.floor(d) && Math.abs(d) < 1e15) {
             d.toLong().toString()
         } else {
@@ -276,15 +277,39 @@ object MiniJson {
 
         private fun parseNumber(): Double {
             val start = pos
-            if (!atEnd() && text[pos] == '-') pos++
-            while (!atEnd() && (text[pos].isDigit() || text[pos] == '.' || text[pos] == 'e' ||
-                    text[pos] == 'E' || text[pos] == '+' || text[pos] == '-')
-            ) {
-                pos++
+            if (atEnd()) throw JsonException("invalid JSON: expected a value")
+            if (text[pos] != '-' && text[pos] !in '0'..'9') {
+                if (text[pos] == '+' || text[pos] == '.') throw JsonException("invalid JSON: bad number")
+                throw JsonException("invalid JSON: expected a value")
             }
-            if (start == pos) throw JsonException("invalid JSON: expected a value")
-            return text.substring(start, pos).toDoubleOrNull()
+            if (text[pos] == '-') pos++
+            if (atEnd()) throw JsonException("invalid JSON: bad number")
+            when {
+                text[pos] == '0' -> {
+                    pos++
+                    if (!atEnd() && text[pos] in '0'..'9') throw JsonException("invalid JSON: bad number")
+                }
+                text[pos] in '1'..'9' -> {
+                    pos++
+                    while (!atEnd() && text[pos] in '0'..'9') pos++
+                }
+                else -> throw JsonException("invalid JSON: bad number")
+            }
+            if (!atEnd() && text[pos] == '.') {
+                pos++
+                if (atEnd() || text[pos] !in '0'..'9') throw JsonException("invalid JSON: bad number")
+                while (!atEnd() && text[pos] in '0'..'9') pos++
+            }
+            if (!atEnd() && (text[pos] == 'e' || text[pos] == 'E')) {
+                pos++
+                if (!atEnd() && (text[pos] == '+' || text[pos] == '-')) pos++
+                if (atEnd() || text[pos] !in '0'..'9') throw JsonException("invalid JSON: bad number")
+                while (!atEnd() && text[pos] in '0'..'9') pos++
+            }
+            val number = text.substring(start, pos).toDoubleOrNull()
                 ?: throw JsonException("invalid JSON: bad number")
+            if (number.isNaN() || number.isInfinite()) throw JsonException("invalid JSON: bad number")
+            return number
         }
     }
 }
